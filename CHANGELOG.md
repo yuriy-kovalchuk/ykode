@@ -63,6 +63,8 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 - **`edit_file` names the edits that overlap by the numbers it was given.** It reported their places
   in the file instead, so a batch whose overlapping pair was not last in the file was told to merge
   two edits that did not overlap, and the model went round in circles.
+- **The prompt box carries no placeholder.** It said `Hello hello`, which shipped in 0.1.1 and is not
+  a thing to say to anyone.
 - **A server that puts a whole message on one stream line is refused by name.** The failure read
   `bufio.Scanner: token too long`; it now says the data line was over the size ykode reads.
 

@@ -82,7 +82,7 @@ type model struct {
 
 func newModel(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config) *model {
 	input := textarea.New()
-	input.Placeholder = "Hello hello"
+	input.Placeholder = ""
 	input.Prompt = ""
 	input.ShowLineNumbers = false
 	// the box sizes itself to its wrapped rows, so its count and its drawing can never disagree
