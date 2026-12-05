@@ -64,7 +64,7 @@ func Run(args []string, version string) error {
 	// releasing the handle cannot fail in a way this run could act on, so the error is named as discarded
 	defer func() { _ = root.Close() }()
 
-	instructions, err := agent.LoadInstructions(home.Dir(), cfg.Root, agent.InstructionBytes(ctxSize))
+	instructions, err := agent.LoadInstructions(home.Dir(), cfg.Root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ykode:", err, "- continuing without them")
 	}

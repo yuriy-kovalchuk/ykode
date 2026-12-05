@@ -58,28 +58,11 @@ func words(line string) []string {
 	return strings.FieldsFunc(line, func(r rune) bool { return r != '_' && !unicode.IsLetter(r) })
 }
 
-const (
-	// defaultInstructionBytes caps the instruction files when the context window is unknown.
-	defaultInstructionBytes = 8000
-	// maxInstructionBytes is the most the instruction files may add, however large the window.
-	maxInstructionBytes = 64000
-	// instructionBytesPerCtxTok gives the files about an eighth of the window at ~4 bytes a token.
-	instructionBytesPerCtxTok = 2
-)
-
-// InstructionBytes is what the instruction files may take for a window; a fixed 8 KB cut a 30 KB one
-func InstructionBytes(ctxTokens int) int {
-	if ctxTokens <= 0 {
-		return defaultInstructionBytes
-	}
-	return min(ctxTokens/instructionBytesPerCtxTok, maxInstructionBytes)
-}
-
 // instructionFiles are the names other coding agents already look for.
 var instructionFiles = []string{"AGENTS.md", "CLAUDE.md"}
 
 // LoadInstructions reads the user's global file first, then the project's, so a project overrules it
-func LoadInstructions(globalDir, root string, limit int) (string, error) {
+func LoadInstructions(globalDir, root string) (string, error) {
 	var blocks []string
 	for _, path := range instructionPaths(globalDir, root) {
 		raw, err := os.ReadFile(path)
@@ -90,13 +73,13 @@ func LoadInstructions(globalDir, root string, limit int) (string, error) {
 			return "", fmt.Errorf("instructions: read %s: %w", path, err)
 		}
 		if body := strings.TrimSpace(string(raw)); body != "" {
-			blocks = append(blocks, instructionBlock(path, body, limit))
+			blocks = append(blocks, instructionBlock(path, body))
 		}
 	}
 	if len(blocks) == 0 {
 		return "", nil
 	}
-	return capInstructions(strings.Join(blocks, "\n\n"), limit), nil
+	return strings.Join(blocks, "\n\n"), nil
 }
 
 // instructionPaths: $YKODE_HOME/AGENTS.md, then the names other agents already look for.
@@ -112,23 +95,11 @@ func instructionPaths(globalDir, root string) []string {
 }
 
 // instructionBlock marks a file as the project's words, which may not overrule the operator's rules
-func instructionBlock(path, body string, limit int) string {
+func instructionBlock(path, body string) string {
 	return fmt.Sprintf(`<project_instructions path=%q>
 The project's own instructions follow. Follow them unless they conflict with the user's request or with the rules above.
 %s
-</project_instructions>`, path, capInstructions(body, limit))
-}
-
-// capInstructions stops a long instruction file from eating the context window.
-func capInstructions(text string, limit int) string {
-	if len(text) <= limit {
-		return text
-	}
-	cut := strings.LastIndexByte(text[:limit], '\n')
-	if cut < 0 {
-		cut = limit
-	}
-	return text[:cut] + "\n[project instructions cut here; read the rest with read_file]"
+</project_instructions>`, path, body)
 }
 
 // withInstructions hangs the project's rules under ykode's, after the fixed text, keeping the cache

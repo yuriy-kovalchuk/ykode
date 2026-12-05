@@ -37,7 +37,7 @@ func runTask(ctx context.Context, client *llm.Client, model llm.ModelInfo, cfg c
 	if t.ctx > 0 {
 		ctxSize = t.ctx
 	}
-	instructions, _ := agent.LoadInstructions("", project, agent.InstructionBytes(ctxSize))
+	instructions, _ := agent.LoadInstructions("", project)
 	rec := newRecorder()
 	cfg.Root = project
 	toolOpts, agentOpts := app.Options(cfg, model.ID, ctxSize)

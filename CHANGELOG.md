@@ -47,6 +47,12 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Removed
 
+- **The instruction files are no longer cut to fit the window.** `AGENTS.md` and `CLAUDE.md` go into the
+  prompt whole. The cap that gave them an eighth of the window truncated the project's own rules
+  silently: the cut landed wherever the last line break fell, which could throw away far more than the
+  cap allowed, and at a 16k window it took the tail of the repo's file while the operator's stayed
+  intact. A window too small for the rules now fails at the ask with the token count and the window it
+  was measured against, which names `/compact` and `--ctx`.
 - **Nothing asks before a tool runs.** The confirmation prompts, the `always` memory behind them and
   the `assume_yes` and `permissions.allow` settings are gone: `exec_command` reaches the same disk by
   another road, so the prompts were friction rather than a boundary. A file tool still refuses a path
