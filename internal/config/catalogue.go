@@ -49,12 +49,11 @@ type knob struct {
 
 // the headings a screen groups the knobs under, in the order it shows them
 const (
-	GroupModel       = "Model"
-	GroupContext     = "Context"
-	GroupTools       = "Tools"
-	GroupPermissions = "Permissions"
-	GroupSessions    = "Sessions"
-	GroupAppearance  = "Appearance"
+	GroupModel      = "Model"
+	GroupContext    = "Context"
+	GroupTools      = "Tools"
+	GroupSessions   = "Sessions"
+	GroupAppearance = "Appearance"
 )
 
 // knobs are every setting the file can set, the one place a key is described: screens and checks read it
@@ -103,13 +102,6 @@ func knobs() []knob {
 		{key: "tools.command_log_dir", label: "Command log folder", group: GroupTools, kind: kindText,
 			note:  "where that output goes; empty is under the home folder",
 			value: func(c Config) string { return c.CommandLogDir }},
-		{key: "assume_yes", label: "Skip write confirmations", group: GroupPermissions, kind: kindYesNo, live: true,
-			note:  "do not ask about writes inside the project (outside it is always asked)",
-			value: func(c Config) string { return yesNo(c.AssumeYes) }},
-		{key: "permissions.allow", label: "Never ask about", group: GroupPermissions, kind: kindList,
-			note:  "a tool name, or exec: and the start of a command, like exec:go test",
-			value: func(c Config) string { return strings.Join(c.Allow, ", ") },
-			items: func(c Config) []string { return c.Allow }},
 		{key: "keep_sessions", label: "Keep conversations", group: GroupSessions, kind: kindHours,
 			note:  "how long a saved conversation survives",
 			value: func(c Config) string { return hours(c.KeepSessions) }},

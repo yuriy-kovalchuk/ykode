@@ -51,29 +51,34 @@ Rules:
 - If the conversation above begins with an earlier summary, update it instead of starting over: keep what is still true, move finished work to Done, drop what no longer matters, add what changed since.
 
 Write the summary now, starting with "## Goal". Do not call a tool.`
-	compactMaxTokens = 1500 // room for the sections above
-	maxSummaryChars  = 6000 // a runaway summary is cut, not kept
+	compactMaxTokens = 1500 // room for the sections above; a bigger room also refuses the fold in a tight window
 	maxListedFiles   = 60   // files one list names; the newest win
 )
 
 // FoldMark starts the recap a fold leaves behind, so a screen can tell it from what the user typed
 const FoldMark = "[ykode compacted the earlier turns into this summary]"
 
-// Compact replaces older turns with a summary the model writes, keeps the newest calls, and frees tokens
-func (a *Agent) Compact(ctx context.Context) int {
+// Compact folds for the run's own need: it keeps the newest calls and reaches back to the room a fold should leave
+func (a *Agent) Compact(ctx context.Context) int { return a.fold(ctx, false, "") }
+
+// CompactAll folds all but the newest call, whatever its size; focus is what the person said to keep
+func (a *Agent) CompactAll(ctx context.Context, focus string) int { return a.fold(ctx, true, focus) }
+
+// fold replaces older turns with a summary the model writes; everything folds all of it but the newest call
+func (a *Agent) fold(ctx context.Context, everything bool, focus string) int {
 	// a fold rewrites the conversation, so it owns the run unless a turn already owns it
 	if owns := a.turnRunning.CompareAndSwap(false, true); owns {
 		defer a.turnRunning.Store(false)
 	}
 	a.sanitizeHistory()
 	before := a.estimateTokens()
-	start, task := a.compactCut()
+	start, task := a.compactCut(everything)
 	if start < 2 {
 		a.compactedAt = callBlocks(a.history) // the next try waits for new work, not for the next turn
 		a.tell("too little older work to fold")
 		return 0
 	}
-	summary, err := a.summarise(ctx, start)
+	summary, err := a.summarise(ctx, start, focus)
 	if err != nil {
 		a.compactedAt = callBlocks(a.history)
 		a.tell("the older turns could not be summarised, so they stay as they are: " + err.Error())
@@ -134,26 +139,24 @@ func (a *Agent) canCompact() bool {
 }
 
 // compactCut picks where the kept part starts, never between a call and its replies
-func (a *Agent) compactCut() (start, task int) {
+func (a *Agent) compactCut(everything bool) (start, task int) {
 	var blocks []int
 	for i, m := range a.history {
 		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
 			blocks = append(blocks, i)
 		}
 	}
-	if len(blocks) < 2 {
+	if len(blocks) == 0 || (len(blocks) < 2 && !everything) {
 		return 0, 0
 	}
 	// a small window holds few big calls, so it keeps the newest one: a fold that frees something wins
-	keep := compactKeep
-	if len(blocks) <= compactKeep {
-		keep = 1
+	keep := 1
+	if !everything && len(blocks) > compactKeep {
+		keep = compactKeep
 	}
 	start = blocks[len(blocks)-keep]
-	if first := blocks[0]; first < 2 {
-		return 0, 0
-	}
-	if budget := a.opts.KeepRecentTokens; budget > 0 {
+	// the room asked for is a rule for the run's own fold: a person's fold takes everything older
+	if budget := a.opts.KeepRecentTokens; !everything && budget > 0 {
 		rate := max(a.meter.bytesPerTok, minBytesPerTok)
 		kept := int(float64(historyBytes(a.history[start:])) / rate)
 		reached := kept >= budget
@@ -179,31 +182,34 @@ func (a *Agent) compactCut() (start, task int) {
 }
 
 // summarise sends history[:start] exactly as before, plus one instruction, so the cache covers it
-func (a *Agent) summarise(ctx context.Context, start int) (string, error) {
+func (a *Agent) summarise(ctx context.Context, start int, focus string) (string, error) {
 	prefix := a.history[:start]
 	if a.opts.CtxSize > 0 {
 		rate := max(a.meter.bytesPerTok, minBytesPerTok)
-		sent := a.sendingBytes() - historyBytes(a.history[start:]) + len(compactPrompt)
+		sent := a.sendingBytes() - historyBytes(a.history[start:]) + len(compactPrompt) + len(focus)
 		if int(float64(sent)/rate)+a.compactRoom() > a.usable() {
 			return "", fmt.Errorf("they are larger than the window")
 		}
 	}
-	messages := append(append([]llm.Message{}, prefix...), llm.Message{Role: "user", Content: compactPrompt})
+	messages := append(append([]llm.Message{}, prefix...),
+		llm.Message{Role: "user", Content: focusOn(compactPrompt, focus)})
 	var why error
-	// asked first as a normal request so the cached prefix matches, then with tools refused
-	for _, choice := range []string{"auto", "none"} {
+	// a template takes the switch or the effort word, never both: the turns' word first for the cache, then off
+	for ask, choice := range []string{"auto", "none"} {
+		effort, kwargs := a.effort(a.ThinkingLevel()), map[string]any(nil)
+		if ask > 0 || effort == "" {
+			effort, kwargs = "", map[string]any{"enable_thinking": false}
+		}
 		turn, err := a.client.ChatStream(ctx, llm.ChatRequest{
 			Model: a.model, Messages: messages, Tools: a.specs(), ToolChoice: choice,
 			MaxTokens: a.compactRoom(), Sampling: a.opts.NoThink,
-			// a summary needs no thinking phase, and its sampling comes from the model's own card
-			ChatTemplateKwargs: map[string]any{"enable_thinking": false},
-			// the turns' own word, since a template may write it into the prompt the cache matches on
-			ReasoningEffort: a.effort(a.ThinkingLevel()),
+			ReasoningEffort:    effort,
+			ChatTemplateKwargs: kwargs,
 		}, nil)
 		if err != nil {
 			return "", err
 		}
-		summary := keepSummary(turn.Message.Content)
+		summary := strings.TrimSpace(turn.Message.Content)
 		if len(turn.Message.ToolCalls) > 0 {
 			why = fmt.Errorf("the model called a tool instead of writing the summary")
 			continue
@@ -222,13 +228,12 @@ func (a *Agent) compactRoom() int {
 	return min(compactMaxTokens, max(a.opts.CtxSize/8, minResponseTok))
 }
 
-// keepSummary caps a runaway summary without flattening the short blocks it was written in
-func keepSummary(text string) string {
-	text = strings.TrimSpace(text)
-	if len(text) <= maxSummaryChars {
-		return text
+// focusOn puts what the person asked to keep under the sections, narrowing the summary, not rewriting it
+func focusOn(prompt, focus string) string {
+	if strings.TrimSpace(focus) == "" {
+		return prompt
 	}
-	return strings.TrimRight(string([]rune(text)[:maxSummaryChars]), " \n") + "…"
+	return prompt + "\n\nWhat the person running this asked the summary to keep, above the rest: " + strings.TrimSpace(focus)
 }
 
 // checkSummary refuses a reply that is not a summary, which would replace real context with noise

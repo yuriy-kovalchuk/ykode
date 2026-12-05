@@ -27,7 +27,7 @@ func newRecorder() *recorder {
 	return &recorder{answerByTurn: map[int]string{}}
 }
 
-func (r *recorder) Emit(ev agent.Event) agent.Decision {
+func (r *recorder) Emit(ev agent.Event) {
 	r.events = append(r.events, ev)
 	switch ev.Kind {
 	case agent.Answer:
@@ -41,7 +41,6 @@ func (r *recorder) Emit(ev agent.Event) agent.Decision {
 	case agent.Notice:
 		r.notice = append(r.notice, ev.Text)
 	}
-	return agent.Refuse
 }
 
 // lastAnswer is the prose of the highest turn that answered, which is the answer to the task.
@@ -60,7 +59,7 @@ func (r *recorder) lastAnswer() string {
 func flat(s string, maxChars int) string {
 	s = strings.Join(strings.Fields(strings.ReplaceAll(s, "\n", " ")), " ")
 	if len(s) > maxChars {
-		return s[:maxChars] + "…"
+		return cutAt(s, maxChars) + "…"
 	}
 	return s
 }

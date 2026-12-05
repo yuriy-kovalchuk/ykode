@@ -140,7 +140,7 @@ var toolCallAsText = regexp.MustCompile(`<tool_call>|\{\s*"name"\s*:`)
 func quote(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if len(s) > 120 {
-		s = s[:120] + "..."
+		s = cutAt(s, 120) + "..."
 	}
 	return strconv.Quote(s)
 }

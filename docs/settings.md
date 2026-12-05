@@ -8,12 +8,11 @@ and line at startup, so a typo fails loudly instead of being ignored. Everything
 
 ## The settings screen
 
-`/settings` lists every knob, grouped (model, context, tools, permissions, sessions, appearance) with
+`/settings` lists every knob, grouped (model, context, tools, sessions, appearance) with
 whether it applies now or at the next start, and opens the editor its kind wants: a switch turns over on
 enter, a choice lists its options (the thinking levels, the themes with their colours)
-and `←`/`→` steps through them, the tools list is a checklist, a typed list adds entries and takes one
-off with `d`, and a number or a length of time is typed and checked before it is written. `r` takes any
-setting back to its default.
+and `←`/`→` steps through them, the tools list is a checklist, and a number or a length of time is
+typed and checked before it is written. `r` takes any setting back to its default.
 
 ## Every knob
 
@@ -21,15 +20,13 @@ setting back to its default.
 |---|---|---|
 | `base_url` | `http://127.0.0.1:8080/v1` | the server ykode asks; a first session asks for it |
 | `model` | the first one the server lists | model id |
-| `thinking_level` | `medium` | `off` `minimal` `low` `medium` `high` `xhigh` `max`: how deeply; see [thinking](#thinking) |
+| `thinking_level` | `high` | `off` `minimal` `low` `medium` `high` `xhigh` `max`: how deeply; see [thinking](#thinking) |
 | `thinking_budget` | none | tokens the thinking phase may take; unset leaves it what the reply can spare |
 | `theme` | `auto` | the screen's colours; see [themes](#themes) |
-| `max_turns` | `100` | round-trips one ask may take before it is stopped as runaway |
+| `max_turns` | `0`, no limit | round-trips one ask may take before it is stopped as runaway |
 | `max_tokens` | none | a cap on one reply; unset leaves it the room the window has left |
 | `context.safety_margin` | `4096` | tokens kept free for the reply, never more than a quarter of the window |
 | `stream_idle_sec` | `120` | silence before a stream counts as dead; a cold prompt wants more |
-| `assume_yes` | `false` | do not ask about writes inside the project |
-| `permissions.allow` | empty | never ask about these: a tool name, or `exec:go test` |
 | `save_server_cache` | `false` | llama.cpp writes this conversation's cache to its disk on leaving and loads it on `--continue`; see [below](#the-servers-cache-across-runs) |
 | `tools.disabled` | empty | tools the model is not offered, e.g. `exec_command` for a read-only project |
 | `keep_sessions` | `720h` | how long a saved conversation survives |
@@ -37,8 +34,8 @@ setting back to its default.
 ## Flags
 
 The same knobs from the command line: `--base-url`, `--model`, `--root`, `--max-turns`,
-`--max-tokens`, `--ctx` (a window that overrides what the server reports), `--thinking`, `--thinking-budget`, `--no-think`,
-`--yes`. Two that are not knobs: `-p TASK` answers one task on stdout and exits, which is what makes
+`--max-tokens`, `--ctx` (a window that overrides what the server reports), `--thinking`, `--thinking-budget`, `--no-think`.
+Two that are not knobs: `-p TASK` answers one task on stdout and exits, which is what makes
 it scriptable, and `--continue ID` resumes a saved conversation (`last`, or enough of its id).
 
 ## Thinking

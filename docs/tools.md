@@ -9,15 +9,16 @@ Six tools, in one file each. `/tools` shows what each description costs the prom
 | `write_file` | creates or replaces a whole file, making parent directories |
 | `edit_file` | exact replacement: each `old_text` is copied from a read and must occur once, so a wrong guess fails instead of rewriting the wrong lines |
 | `exec_command` | one `sh -c` command in the project root, 60 s by default (`tools.exec_timeout_sec`), output cut to a budget that scales with the window |
-| `plan` | the model's own checklist, kept in memory and shown beside the prompt |
+| `plan` | the model's own checklist, kept in memory and shown beside the prompt. After six rounds of calls with a step still open and no plan call, the newest result reminds the model which step the plan is on |
 | `ask_user` | one question, with choices, answered in the box below the bar |
 
-## Confinement and confirmation
+## Confinement
 
-Every path is project-relative and confined to `--root` through one `*os.Root`: no path walks out and
-no symlink lands outside it. Reads may run together; writes and commands never do. A write or a
-command is confirmed one at a time unless `assume_yes`, and a path outside `--root` is always asked
-about. A command is not confined the way a file tool is: it runs with your permissions, in an
+Every path is project-relative and confined to `--root` through one `*os.Root`: no path walks out, no
+symlink lands outside it, and a path outside `--root` is refused rather than asked about — a file the
+model must reach belongs in the project, or `exec_command` can read it. Nothing asks before a tool
+runs. Reads may run together; writes and commands never do. A command is not confined the way a file
+tool is: it runs with your permissions, in an
 environment reduced to `PATH`, `HOME`, `TERM` and `LANG`, and its output is cut to a tenth of the
 window (4.8 KB at a 4k context, 51.2 KB at 128k, 12 KB when the window is unknown), head and tail
 kept, with the whole of it saved under `$YKODE_HOME/logs` for 24 h (`tools.command_log_dir`,

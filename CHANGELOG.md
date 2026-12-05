@@ -7,6 +7,83 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-05
+
+### Added
+
+- **An ask typed mid-turn can go at once**: `enter` on an empty box stops the reply in flight and sends
+  what waits, instead of letting the reply and its tools finish first. A running tool is left to finish.
+- **`ctrl+z` suspends the session to the shell**, from any screen, and `fg` brings it back redrawn; the
+  terminal is handed back with the keyboard protocols popped, as on the way out.
+
+### Changed
+
+- **A reply that ends after its thinking is asked to carry on, not sent again unchanged.** The same
+  request tended to stall the same way every time; the retry now carries a short note asking for the call
+  or the answer the thinking settled on. A resumed session shows that note as a notice, not as an ask.
+- **A fold no longer asks a template for two things it refuses together.** The summary request carried
+  `enable_thinking: false` *and* the session's `reasoning_effort`, and a chat template that reads both
+  answers `Conflicting thinking settings` with a 500 — so the fold could not run at all on a server whose
+  template checks. The switch now travels only when thinking is off, as it does on every other request;
+  the first ask keeps the session's own effort word so the prompt cache still covers the prefix, and the
+  second ask, after a summary that came back empty, turns thinking off outright.
+- **A resumed conversation folds again.** Once the recap a fold wrote had been trimmed away, a resume
+  could read back a conversation beginning with a tool call, and the fold refused every one of them —
+  automatic and `/compact` alike — saying "too little older work to fold" for the rest of the session.
+  The refusal looked at the conversation's first message instead of at whether anything older was left
+  to fold, which is what the fold itself checks.
+- **Thinking runs deeper by default, and no ask has a round-trip limit.** `thinking_level` starts at
+  `high` instead of `medium`, and `max_turns` starts at 0 — no limit — instead of 100. An ask now runs
+  until the model answers; set `max_turns` to a count when you want a runaway stopped.
+- **A stream line is no longer capped below the answer it belongs to.** One `data:` line could hold at most
+  1 MiB while a whole response was allowed 8, so a server writing one large tool result on a single line was
+  refused. Both are now the same ceiling, and the refusal names it.
+- **`/compact` folds whatever is older than the newest call, whatever its size.** The automatic fold keeps
+  its rules — the newest two call blocks and a fifth of the window — because it costs a request and has
+  to be worth it. A fold you ask for has no such floor: a conversation of one call folds too, and one
+  smaller than the room the automatic fold keeps folds instead of saying there is too little to fold.
+- **`/compact` takes words that say what the summary must keep.** `/compact keep the test names and the
+  two commands` folds as before and puts that line under the sections the summary is written in, so a fold
+  you care about can be aimed instead of hoping the model guessed. A bare `/compact` asks exactly what it
+  asked before, so the prefix it shares with the turns stays cacheable.
+- **A long summary is no longer cut at 6,000 characters.** The recap is the only memory of the folded
+  turns, and the cut landed wherever the 6,000th character fell — which in practice took the end of
+  `## Next steps`, the one section the next ask acts on. The summary now ends where the model ends it,
+  inside the room the request was given.
+- **An open plan the model stops updating is named back to it.** After six rounds of calls with no plan
+  call while a step is still open, the newest result ends with a line naming the step the plan is on and
+  asking for it to be marked as it finishes; the plan tool's description asks for the same. Models tended
+  to write the plan once and mark every step done only in the closing summary.
+
+### Removed
+
+- **The instruction files are no longer cut to fit the window.** `AGENTS.md` and `CLAUDE.md` go into the
+  prompt whole. The cap that gave them an eighth of the window truncated the project's own rules
+  silently: the cut landed wherever the last line break fell, which could throw away far more than the
+  cap allowed, and at a 16k window it took the tail of the repo's file while the operator's stayed
+  intact. A window too small for the rules now fails at the ask with the token count and the window it
+  was measured against, which names `/compact` and `--ctx`.
+- **Nothing asks before a tool runs.** The confirmation prompts, the `always` memory behind them and
+  the `assume_yes` and `permissions.allow` settings are gone: `exec_command` reaches the same disk by
+  another road, so the prompts were friction rather than a boundary. A file tool still refuses a path
+  outside `--root` and says so, and `ask_user` still asks — that one is the model's question, not a
+  permission. **A settings file that sets `assume_yes` or `permissions.allow` is now refused by name.**
+
+### Fixed
+
+- **An edit that matched only by ignoring whitespace takes the file's indentation.** It used to keep the
+  file's own indentation in front of the model's, so a block written with spaces in a tab-indented file
+  came out indented twice.
+- **An ask typed while `/compact` wrote its summary starts when the summary is in.** It used to wait
+  under the prompt until another ask was sent, and then reach the model after it.
+- **`edit_file` names the edits that overlap by the numbers it was given.** It reported their places
+  in the file instead, so a batch whose overlapping pair was not last in the file was told to merge
+  two edits that did not overlap, and the model went round in circles.
+- **The prompt box carries no placeholder.** It said `Hello hello`, which shipped in 0.1.1 and is not
+  a thing to say to anyone.
+- **A server that puts a whole message on one stream line is refused by name.** The failure read
+  `bufio.Scanner: token too long`; it now says the data line was over the size ykode reads.
+
 ## [0.1.1] - 2026-11-28
 
 ### Changed
@@ -72,6 +149,7 @@ written in Go as a learning project.
 - **One static binary** for Linux (amd64, arm64) and macOS (arm64), with `SHA256SUMS` and cosign
   signatures on every release.
 
-[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.2
 [0.1.1]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.1
 [0.1.0]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.0

@@ -2,14 +2,13 @@ package tui
 
 import (
 	"fmt"
+	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-
-	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 )
 
 // tokens faster than the screen arrive joined: one piece per kind, in order, speeds folded
@@ -211,23 +210,5 @@ func TestASuggestionKeepsItsNoteWhenColoured(t *testing.T) {
 	rows := m.suggestRows(m.height) // room to spare: this test is about the columns, not the rows
 	if len(rows) != 1 || lipgloss.Width(rows[0]) < 50 {
 		t.Errorf("the note was cut short of the screen: %q", stripCodes(strings.Join(rows, "\n")))
-	}
-}
-
-// a run waiting on a question is let go when the screen leaves: refused, not left holding it
-func TestAQuestionIsRefusedWhenTheScreenLeaves(t *testing.T) {
-	hub := NewHub()
-	hub.wire(func(tea.Msg) {}) // a screen that takes the question and never answers it
-	answered := make(chan agent.Decision, 1)
-	go func() { answered <- hub.Emit(agent.Event{Kind: agent.Confirm, Text: "write a.go?"}) }()
-	hub.close()
-	hub.close() // leaving twice is leaving
-	select {
-	case got := <-answered:
-		if got != agent.Refuse {
-			t.Errorf("the run was answered %v", got)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the run is still waiting for a screen that is gone")
 	}
 }

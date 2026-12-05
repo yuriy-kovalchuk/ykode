@@ -8,58 +8,12 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 )
-
-func TestTheAnswerTravelsBackToTheRun(t *testing.T) {
-	m := newTestModel()
-	m.width, m.height = 80, 24
-	reply := make(chan agent.Decision, 1)
-	m.Update(confirmMsg{ev: agent.Event{Kind: agent.Confirm, Text: "write src/a.go?", Target: []string{"/tmp/a.go"}}, reply: reply})
-
-	if !strings.Contains(stripCodes(m.render()), "y yes · a always · n no") {
-		t.Error("the screen does not ask")
-	}
-	if !strings.Contains(stripCodes(m.render()), "/tmp/a.go") {
-		t.Error("an outside path is not shown")
-	}
-
-	m.Update(typedKeys("a"))
-	if got := <-reply; got != agent.AllowAlways {
-		t.Errorf("answering 'a' came back as %v", got)
-	}
-	if len(m.pending) > 0 {
-		t.Error("the question is still open after it was answered")
-	}
-}
 
 // typedKeys is text typed at the keyboard, arriving as the one press a terminal reports for it
 func typedKeys(s string) tea.KeyPressMsg {
 	r, _ := utf8.DecodeRuneInString(s)
 	return tea.KeyPressMsg{Code: r, Text: s}
-}
-
-func TestRefusingIsTheDefaultAnswer(t *testing.T) {
-	for _, key := range []tea.KeyPressMsg{
-		{Code: tea.KeyEnter},
-		{Code: tea.KeyEscape},
-		{Code: 'n', Text: "n"},
-		{Code: 'c', Mod: tea.ModCtrl},
-	} {
-		m := newTestModel()
-		reply := make(chan agent.Decision, 1)
-		m.Update(confirmMsg{ev: agent.Event{Kind: agent.Confirm, Text: "run rm -rf?"}, reply: reply})
-		m.Update(key)
-		select {
-		case got := <-reply:
-			if got != agent.Refuse {
-				t.Errorf("%s answered %v, want a refusal", key, got)
-			}
-		default:
-			t.Errorf("%s left the run waiting", key)
-		}
-	}
 }
 
 func TestCtrlCCancelsARunBeforeItQuits(t *testing.T) {
@@ -167,41 +121,6 @@ func TestGrowingTheBoxKeepsTheEndOfTheSession(t *testing.T) {
 	m.refresh()
 	if !m.view.atBottom() {
 		t.Errorf("the session lifted off its end as the box grew: scrolled to %.0f%%", m.view.percent()*100)
-	}
-}
-
-func TestTwoQuestionsAreAnsweredOneAtATime(t *testing.T) {
-	m := newTestModel()
-	first, second := make(chan agent.Decision, 1), make(chan agent.Decision, 1)
-	m.Update(confirmMsg{ev: agent.Event{Kind: agent.Confirm, Text: "write src/a.go?"}, reply: first})
-	m.Update(confirmMsg{ev: agent.Event{Kind: agent.Confirm, Text: "write src/b.go?"}, reply: second})
-
-	screen := m.render()
-	if !strings.Contains(screen, "write src/a.go?") {
-		t.Errorf("the second question cut in front:\n%s", screen)
-	}
-	if !strings.Contains(screen, "1 more waiting") {
-		t.Error("the screen hides that another call is waiting")
-	}
-
-	m.Update(typedKeys("y"))
-	got, ok := answered(first)
-	if !ok {
-		t.Fatal("the first question is still waiting: its caller is blocked")
-	}
-	if got != agent.Allow {
-		t.Errorf("the first question got %v", got)
-	}
-	if !strings.Contains(m.render(), "write src/b.go?") {
-		t.Error("the second question never came up")
-	}
-	m.Update(typedKeys("n"))
-	got, ok = answered(second)
-	if !ok {
-		t.Fatal("the second question is still waiting")
-	}
-	if got != agent.Refuse {
-		t.Errorf("the second question got %v", got)
 	}
 }
 
@@ -335,5 +254,26 @@ func TestCtrlRShowsTheCommandsWhole(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(keyGroups), "commands whole") {
 		t.Error("? does not list ctrl+r")
+	}
+}
+
+// ctrl+z hands the terminal back to the shell from the prompt and from over a screen alike
+func TestCtrlZSuspendsFromAnyScreen(t *testing.T) {
+	m := newTestModel()
+	m.width, m.height = 80, 24
+	for _, opened := range []bool{false, true} {
+		if opened {
+			m.openHelp()
+		}
+		_, cmd := m.Update(tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+		if cmd == nil {
+			t.Fatalf("ctrl+z did nothing (help open: %v)", opened)
+		}
+		if _, ok := cmd().(tea.SuspendMsg); !ok {
+			t.Errorf("ctrl+z did not suspend (help open: %v)", opened)
+		}
+	}
+	if m.input.Value() != "" {
+		t.Errorf("ctrl+z typed %q into the box", m.input.Value())
 	}
 }

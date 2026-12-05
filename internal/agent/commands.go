@@ -30,7 +30,7 @@ func Commands() []CommandSpec {
 	return []CommandSpec{
 		{Name: "/help", Note: "the commands, narrowed by typing; enter writes one in the prompt box"},
 		{Name: "/usage", Note: "what the conversation has cost the server, read from a panel of its own"},
-		{Name: "/compact", Note: "fold the older turns into a summary the model writes", Waits: true},
+		{Name: "/compact", Args: "[what to keep]", Note: "fold the older turns into a summary the model writes; words after it say what the summary must keep", Waits: true},
 		{Name: "/settings", Args: "[list | key]", Note: "opens the settings screen, where a knob is changed: the project's .ykode/settings.yaml when it has one, the global file when it has not; list shows every knob, a key explains one"},
 		{Name: "/create-local-setting", Note: "make .ykode/settings.yaml for this project; /settings then changes it instead of the global file", Waits: true},
 		{Name: "/sessions", Note: "the conversations saved for this project; on the screen, pick one and this run continues it", Waits: true},
@@ -123,7 +123,7 @@ func (a *Agent) Command(ctx context.Context, line string) (text string, quit boo
 	case "/usage":
 		return UsageLine(a.Usage(), a.CtxSize()) + "\n", false, nil
 	case "/compact":
-		return CompactReport(a.Compact(ctx)), false, nil
+		return CompactReport(a.CompactAll(ctx, arg)), false, nil
 	case "/sessions":
 		return a.Sessions(sessionsLimit), false, nil
 	case "/plan":

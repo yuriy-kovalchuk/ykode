@@ -42,7 +42,7 @@ func TestAFoldSaysWhatItFoldedUntilTheNextAsk(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", "Goal: rename the helper. Files: file0.go. Decisions: none. Next: run the tests", "", nil, "stop"),
 	}}
-	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{decision: Allow}, dir)
+	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{}, dir)
 	defer done()
 
 	if err := a.Ask(context.Background(), "read them all"); err != nil {

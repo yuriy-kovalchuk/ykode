@@ -34,8 +34,8 @@ func TestACallWrittenAsTextRuns(t *testing.T) {
 		sse("", "<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"note.txt\"}}\n</tool_call>", "", nil, "stop"),
 		sse("", "It is written.", "", nil, "stop"),
 	}}
-	sink := &captureSink{decision: Allow}
-	a, done := newAgent(t, stub, Options{MaxTurns: 6, MaxTokens: 256, AssumeYes: true}, sink)
+	sink := &captureSink{}
+	a, done := newAgent(t, stub, Options{MaxTurns: 6, MaxTokens: 256}, sink)
 	defer done()
 	if err := a.Ask(context.Background(), "write the note"); err != nil {
 		t.Fatal(err)

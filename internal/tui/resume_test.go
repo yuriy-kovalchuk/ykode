@@ -95,6 +95,20 @@ func TestAReplayedFoldIsDrawnAsAFold(t *testing.T) {
 	}
 }
 
+// the note ykode sent after a stall comes back as a notice: it is not a card, and not an ask to walk back to
+func TestAReplayedNoteToCarryOnIsNotAnAsk(t *testing.T) {
+	var log transcript
+	asks := log.replay([]llm.Message{
+		{Role: "user", Content: "fix the filter"},
+		{Role: "user", Content: agent.StallMark + "\nCarry on."},
+	})
+
+	out := stripCodes(log.render(200))
+	if len(asks) != 1 || strings.Contains(out, agent.StallMark) || !strings.Contains(out, "asked to carry on") {
+		t.Errorf("asks %q; the note to carry on was replayed as typed:\n%s", asks, out)
+	}
+}
+
 // a result whose call the trimming took away is still shown, marked as such
 func TestAResultWhoseCallIsGoneIsStillShown(t *testing.T) {
 	var log transcript

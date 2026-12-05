@@ -24,7 +24,7 @@ func TestLongThinkingWrapsInsteadOfOverflowing(t *testing.T) {
 
 // truncating a row must not split a character: Cyrillic and emoji are ordinary in tool output
 func TestTruncatingARowKeepsWholeCharacters(t *testing.T) {
-	row := oneLine("модель подписала", 14)
+	row := screenRow("модель подписала", 14)
 	if !utf8.ValidString(row) {
 		t.Errorf("the cut split a character: %q", row)
 	}
@@ -35,7 +35,7 @@ func TestTruncatingARowKeepsWholeCharacters(t *testing.T) {
 
 // a row is measured in screen columns: a CJK glyph or an emoji is two wide
 func TestARowOfWideCharactersStopsAtTheScreenEdge(t *testing.T) {
-	row := oneLine("コードをかく · проверка работы · 🧪 a long argument for the tool that writes files", 30)
+	row := screenRow("コードをかく · проверка работы · 🧪 a long argument for the tool that writes files", 30)
 	if got := lipgloss.Width(stripCodes(row)); got > 30 {
 		t.Errorf("the row takes %d columns, want 30 or fewer: %q", got, row)
 	}

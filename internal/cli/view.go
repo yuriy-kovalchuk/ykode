@@ -47,8 +47,8 @@ func (v *View) tell(text string) {
 	}
 }
 
-// Emit renders one event; only a Confirm event cares about what comes back.
-func (v *View) Emit(ev agent.Event) agent.Decision {
+// Emit renders one event.
+func (v *View) Emit(ev agent.Event) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -70,16 +70,16 @@ func (v *View) Emit(ev agent.Event) agent.Decision {
 			v.answered = false
 		}
 		if ev.Stats.PromptTokens == 0 && ev.Stats.OutputTokens == 0 {
-			return agent.Allow // server gave no timings
+			return // server gave no timings
 		}
 		v.say("  .. in %d (cached %d) / out %d · prefill %.0f tok/s · decode %.0f tok/s · %s\n",
 			ev.Stats.PromptTokens, ev.Stats.CachedTokens, ev.Stats.OutputTokens,
 			ev.Stats.PrefillTokSec, ev.Stats.DecodeTokSec, ev.Stats.FinishReason)
 	case agent.ToolStart:
 		v.endThinking()
-		v.say("  -> %s %s\n", ev.Tool, flat(ev.Args))
+		v.say("  -> %s %s\n", ev.Tool, logLine(ev.Args))
 	case agent.ToolEnd:
-		v.say("  <- %s %s\n", ev.Tool, flat(ev.Text))
+		v.say("  <- %s %s\n", ev.Tool, logLine(ev.Text))
 	case agent.ToolFail:
 		v.say("  !! %s: %s\n", ev.Tool, ev.Text)
 	case agent.Summary:
@@ -90,11 +90,7 @@ func (v *View) Emit(ev agent.Event) agent.Decision {
 		}
 	case agent.Notice:
 		v.say("  .. %s\n", ev.Text)
-	case agent.Confirm:
-		v.say("  !! %s needs a yes: run with --yes\n", ev.Tool)
-		return agent.Refuse
 	}
-	return agent.Allow
 }
 
 func (v *View) endThinking() {
@@ -146,8 +142,8 @@ func isTerminal(w io.Writer) bool {
 	return file.Name() != os.DevNull
 }
 
-// flat puts a call or its result on one short line: the line log is read as a list, not as a document.
-func flat(s string) string {
+// logLine puts a call or its result on one short line: the line log is read as a list, not as a document.
+func logLine(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > 200 {
 		return string(r[:200]) + "..."

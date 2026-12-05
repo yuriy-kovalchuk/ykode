@@ -98,11 +98,9 @@ type captureSink struct {
 	reasoning strings.Builder
 	content   strings.Builder
 	stats     []Stats
-	asked     []Event
-	decision  Decision // what this sink answers a Confirm with
 }
 
-func (c *captureSink) Emit(ev Event) Decision {
+func (c *captureSink) Emit(ev Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.events = append(c.events, ev)
@@ -115,10 +113,7 @@ func (c *captureSink) Emit(ev Event) Decision {
 		if ev.Stats != (Stats{}) {
 			c.stats = append(c.stats, ev.Stats)
 		}
-	case Confirm:
-		c.asked = append(c.asked, ev)
 	}
-	return c.decision
 }
 
 // noticed says whether a notice containing text was emitted.

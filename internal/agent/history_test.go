@@ -369,8 +369,6 @@ func (c *countingTool) Description() string {
 func (c *countingTool) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`)
 }
-func (c *countingTool) NeedsConfirm() bool                              { return false }
-func (c *countingTool) Targets(json.RawMessage) ([]tools.Target, error) { return nil, nil }
 func (c *countingTool) Run(_ context.Context, _ json.RawMessage) (string, error) {
 	return "read", nil
 }

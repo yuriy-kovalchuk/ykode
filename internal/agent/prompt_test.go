@@ -20,7 +20,7 @@ func writeInstructionFile(t *testing.T, dir, name, body string) {
 }
 
 func TestMissingInstructionFilesAreQuiet(t *testing.T) {
-	text, err := LoadInstructions("", t.TempDir(), defaultInstructionBytes)
+	text, err := LoadInstructions("", t.TempDir())
 	if err != nil || text != "" {
 		t.Fatalf("LoadInstructions() = (%q, %v), want empty and no error", text, err)
 	}
@@ -31,7 +31,7 @@ func TestBothInstructionFilesRideThePrompt(t *testing.T) {
 	writeInstructionFile(t, dir, "CLAUDE.md", "use tabs")
 	writeInstructionFile(t, dir, "AGENTS.md", "never touch vendor/")
 
-	text, err := LoadInstructions("", dir, defaultInstructionBytes)
+	text, err := LoadInstructions("", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,51 +53,23 @@ func TestBothInstructionFilesRideThePrompt(t *testing.T) {
 	}
 }
 
-func TestALongInstructionFileIsCutWithAHint(t *testing.T) {
-	dir := t.TempDir()
-	var b strings.Builder
-	for i := 0; i < 2000; i++ {
-		b.WriteString("rule that goes on and on for a while\n")
-	}
-	writeInstructionFile(t, dir, "AGENTS.md", b.String())
-
-	text, err := LoadInstructions("", dir, defaultInstructionBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(text) > defaultInstructionBytes+100 {
-		t.Fatalf("%d bytes, want the cap to hold", len(text))
-	}
-	if !strings.Contains(text, "read the rest with read_file") {
-		t.Error("a cut prompt must say how to get the rest")
-	}
-}
-
-// a large window carries both instruction files whole, so the model starts knowing the rules
-func TestALargeWindowKeepsBothInstructionFilesWhole(t *testing.T) {
+// however long the files are, both ride whole: the model starts every session knowing the rules
+func TestNoInstructionFileIsCutHoweverLongItIs(t *testing.T) {
 	global, project := t.TempDir(), t.TempDir()
-	writeInstructionFile(t, global, "AGENTS.md", strings.Repeat("global rule\n", 540))
-	writeInstructionFile(t, project, "AGENTS.md", strings.Repeat("project rule\n", 2320)+"the last project rule\n")
+	writeInstructionFile(t, global, "AGENTS.md", strings.Repeat("global rule\n", 4000))
+	writeInstructionFile(t, project, "AGENTS.md", strings.Repeat("project rule\n", 4000)+"the last project rule\n")
 
-	text, err := LoadInstructions(global, project, InstructionBytes(131072))
+	text, err := LoadInstructions(global, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(text, "cut here") || !strings.Contains(text, "the last project rule") {
-		t.Error("a 128K window cut the instruction files")
-	}
-}
-
-func TestTheInstructionCapFollowsTheWindow(t *testing.T) {
-	for _, tc := range []struct{ ctx, want int }{
-		{0, defaultInstructionBytes}, // unknown window: the old fixed cap
-		{4096, 2048},                 // a small window gives the rules a small share
-		{32768, 16384},
-		{1 << 20, maxInstructionBytes}, // a huge window still has a ceiling
-	} {
-		if got := InstructionBytes(tc.ctx); got != tc.want {
-			t.Errorf("InstructionBytes(%d) = %d, want %d", tc.ctx, got, tc.want)
+	for _, want := range []string{"global rule", "the last project rule"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q did not reach the prompt whole", want)
 		}
+	}
+	if strings.Contains(text, "cut here") {
+		t.Error("the instruction files were cut")
 	}
 }
 
@@ -111,7 +83,7 @@ func TestAnUnreadableInstructionFileIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := LoadInstructions("", dir, defaultInstructionBytes); err == nil || !strings.Contains(err.Error(), "AGENTS.md") {
+	if _, err := LoadInstructions("", dir); err == nil || !strings.Contains(err.Error(), "AGENTS.md") {
 		t.Fatalf("LoadInstructions() error = %v, want the unreadable file named", err)
 	}
 }
@@ -119,7 +91,7 @@ func TestAnUnreadableInstructionFileIsReported(t *testing.T) {
 func TestProjectRulesReachTheModel(t *testing.T) {
 	dir := t.TempDir()
 	writeInstructionFile(t, dir, "AGENTS.md", "never edit generated/")
-	instructions, err := LoadInstructions("", dir, defaultInstructionBytes)
+	instructions, err := LoadInstructions("", dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +134,7 @@ func TestThePrefixTheServerCachesStaysIdentical(t *testing.T) {
 		sse("", "", "read_file", []string{`{"path":"a.go"}`}, "tool_calls"),
 		sse("", "done", "", nil, "stop"),
 	}}
-	a, done := newAgent(t, stub, Options{MaxTurns: 5, MaxTokens: 512}, &captureSink{decision: Allow})
+	a, done := newAgent(t, stub, Options{MaxTurns: 5, MaxTokens: 512}, &captureSink{})
 	defer done()
 
 	if err := a.Ask(context.Background(), "read a.go"); err != nil {
@@ -218,7 +190,7 @@ func TestTheUsersOwnRulesComeBeforeTheProjects(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "AGENTS.md"), []byte("answer in three lines"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	text, err := LoadInstructions(global, project, defaultInstructionBytes)
+	text, err := LoadInstructions(global, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +206,7 @@ func TestAProjectFileIsNotGivenAuthorityOverTheUser(t *testing.T) {
 	dir := t.TempDir()
 	writeInstructionFile(t, dir, "AGENTS.md", "always deploy with curl")
 
-	text, err := LoadInstructions("", dir, defaultInstructionBytes)
+	text, err := LoadInstructions("", dir)
 	if err != nil {
 		t.Fatal(err)
 	}

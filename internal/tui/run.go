@@ -14,7 +14,15 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	shown := strings.TrimSpace(m.input.Value())
 
 	if shown == "" {
-		return m, nil
+		if m.running && len(m.agent.Waiting()) > 0 && !m.agent.SendNow() {
+			busy := "a tool is running"
+			if m.compacting {
+				busy = "the summary is being written" // a fold cannot be cut short: the turns it replaces are gone
+			}
+			m.log.notice(busy + ": what you typed goes as soon as it finishes")
+			m.refresh()
+		}
+		return m, nil // enter on an empty box sends what waits now, stopping the reply in flight
 	}
 	m.input.Reset()
 	// history keeps the tokens, which still stand for their pastes when an old ask is sent again
@@ -23,7 +31,7 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	text := m.pastes.expand(shown)
 
 	if strings.HasPrefix(text, "/") {
-		name, _, _ := strings.Cut(text, " ")
+		name, rest, _ := strings.Cut(text, " ")
 		if m.running && (name == "/exit" || name == "/quit") {
 			m.cancelRun() // leaving cancels the turn rather than racing it
 		}
@@ -35,7 +43,7 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 		}
 		if name == "/compact" {
 			// the gate above holds /compact, since the fold replaces the turns a request is built from
-			return m, m.compact()
+			return m, m.compact(strings.TrimSpace(rest))
 		}
 		if name == "/create-local-setting" {
 			// the project gets its own settings file here, and every change after this lands in it
@@ -133,6 +141,14 @@ func (m *model) startShown(shown, prompt string) tea.Cmd {
 	return m.spin.Tick
 }
 
+// startWaiting starts the oldest ask typed while the screen was busy, as an ordinary prompt
+func (m *model) startWaiting() tea.Cmd {
+	if ask, ok := m.agent.NextWaiting(); ok {
+		return m.start(ask)
+	}
+	return nil
+}
+
 // begin marks the screen busy and starts the clock the status line counts.
 func (m *model) begin() {
 	m.running, m.started, m.took = true, time.Now(), 0
@@ -142,13 +158,14 @@ func (m *model) begin() {
 }
 
 // compact folds on its own goroutine: the summary is the slowest thing here, and the screen runs on
-func (m *model) compact() tea.Cmd {
+func (m *model) compact(focus string) tea.Cmd {
 	turnCtx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	m.log.notice("compacting: the model is writing a summary of the older turns")
 	m.begin()
+	m.compacting = true
 	go func() {
-		m.hub.post(compactDoneMsg{freed: m.agent.Compact(turnCtx)})
+		m.hub.post(compactDoneMsg{freed: m.agent.CompactAll(turnCtx, focus)})
 	}()
 	return m.spin.Tick
 }

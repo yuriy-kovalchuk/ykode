@@ -37,13 +37,12 @@ func runTask(ctx context.Context, client *llm.Client, model llm.ModelInfo, cfg c
 	if t.ctx > 0 {
 		ctxSize = t.ctx
 	}
-	instructions, _ := agent.LoadInstructions("", project, agent.InstructionBytes(ctxSize))
+	instructions, _ := agent.LoadInstructions("", project)
 	rec := newRecorder()
 	cfg.Root = project
 	toolOpts, agentOpts := app.Options(cfg, model.ID, ctxSize)
 	agentOpts.Vision = model.Vision
 	agentOpts.MaxTurns = cmp.Or(t.maxTurns, defaultMaxTurns)
-	agentOpts.AssumeYes = true // nobody to ask: in-project work runs, outside work is refused
 	agentOpts.Instructions = instructions
 	a := agent.New(client, tools.BuiltIn(root, project, toolOpts), model.ID, agentOpts, rec)
 

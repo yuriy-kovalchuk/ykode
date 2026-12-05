@@ -41,6 +41,31 @@ func (a *Agent) takeWaiting() []llm.Message {
 	return messages
 }
 
+// SendNow stops the reply in flight so what is waiting goes at once; false is a run between replies
+func (a *Agent) SendNow() bool {
+	if len(a.Waiting()) == 0 {
+		return false
+	}
+	a.flightMu.Lock()
+	defer a.flightMu.Unlock()
+	if a.stopFlight == nil {
+		return false // tools are running: the ask joins when they finish, as it would anyway
+	}
+	a.sentNow.Store(true)
+	a.stopFlight()
+	return true
+}
+
+// inFlight records how to stop the reply now streaming; nil says no reply is streaming
+func (a *Agent) inFlight(stop func()) {
+	a.flightMu.Lock()
+	defer a.flightMu.Unlock()
+	if stop != nil {
+		a.sentNow.Store(false) // a stop that landed after the last reply had finished says nothing of this one
+	}
+	a.stopFlight = stop
+}
+
 // dropWaiting forgets what was waiting: a conversation starting over has nothing left to steer.
 func (a *Agent) dropWaiting() {
 	a.waitingMu.Lock()

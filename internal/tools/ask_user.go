@@ -37,10 +37,6 @@ func (*AskUser) Description() string {
 	return "Pause the run and ask the person one question, with the choices you would act on. Ask when the project cannot answer what you need and a wrong guess costs work; ask once about a decision, not about every step. An empty answer means they have none: pick the most reasonable choice and say what you assumed."
 }
 
-func (*AskUser) NeedsConfirm() bool { return false }
-
-func (*AskUser) Targets(json.RawMessage) ([]Target, error) { return nil, nil }
-
 func (*AskUser) Schema() json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{
 	  "type": "object",
@@ -96,7 +92,7 @@ func cleanOptions(in []string) []string {
 
 // choiceShape words an ask call for a row: the question, and how many choices come with it.
 func choiceShape(in askInput) string {
-	question := oneLine(in.Question, describeChars)
+	question := verbatimLine(in.Question, describeChars)
 	if n := len(cleanOptions(in.Options)); n > 0 {
 		return fmt.Sprintf("%s · %d choices", question, n)
 	}

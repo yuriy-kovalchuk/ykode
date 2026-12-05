@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -20,7 +21,7 @@ func readSSE(body io.Reader, acc *streamAccumulator, onDelta func(Delta)) error 
 		onDelta = func(Delta) {}
 	}
 	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
+	scanner.Buffer(make([]byte, 0, 64*1024), maxResponseBytes)
 	done := false
 	for scanner.Scan() {
 		line := scanner.Bytes()
@@ -41,7 +42,12 @@ func readSSE(body io.Reader, acc *streamAccumulator, onDelta func(Delta)) error 
 		}
 		acc.absorb(chunk, onDelta)
 	}
-	if err := scanner.Err(); err != nil {
+	err := scanner.Err()
+	if errors.Is(err, bufio.ErrTooLong) {
+		// the server's shape rather than a dead stream, so the ceiling it passed is what the user needs
+		return fmt.Errorf("read stream: the server sent a data line over %d MiB, which ykode will not read", maxResponseBytes>>20)
+	}
+	if err != nil {
 		return fmt.Errorf("read stream: %w", err)
 	}
 	acc.done = done

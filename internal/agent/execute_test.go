@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -38,7 +39,8 @@ func TestTruncatedToolCallIsNotRun(t *testing.T) {
 	}
 }
 
-func TestOutsideRootIsConfirmedEvenWithAssumeYes(t *testing.T) {
+// a path outside the project never reaches a question: the tool refuses it and the model reads why
+func TestAPathOutsideTheRootIsRefusedWithoutBeingAsked(t *testing.T) {
 	dir := t.TempDir()
 	project := filepath.Join(dir, "project")
 	if err := os.MkdirAll(project, 0o755); err != nil {
@@ -52,7 +54,6 @@ func TestOutsideRootIsConfirmedEvenWithAssumeYes(t *testing.T) {
 		sse("", "", "read_file", []string{`{"path":"../outside.txt"}`}, "tool_calls"),
 		sse("", "fine", "", nil, "stop"),
 	}}
-	opts := Options{MaxTurns: 3, MaxTokens: 512, AssumeYes: true}
 	server := httptest.NewServer(stub)
 	defer server.Close()
 	root, err := os.OpenRoot(project)
@@ -60,29 +61,19 @@ func TestOutsideRootIsConfirmedEvenWithAssumeYes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	sink := &captureSink{decision: Refuse}
+	sink := &captureSink{}
 	a := New(llm.NewClient(server.URL+"/v1"),
-		tools.NewRegistry(tools.NewReadFile(root, project)), "test-model", opts, sink)
+		tools.NewRegistry(tools.NewReadFile(root, project)), "test-model",
+		Options{MaxTurns: 3, MaxTokens: 512}, sink)
 
 	if err := a.Ask(context.Background(), "read the file above the root"); err != nil {
 		t.Fatal(err)
 	}
-	if len(sink.asked) != 1 || !strings.Contains(sink.asked[0].Text, filepath.Join(dir, "outside.txt")) {
-		t.Fatalf("confirmation asked = %v, want one question naming the resolved outside path", sink.asked)
+	if reply := toolReply(t, stub.lastRequest(t)); !strings.Contains(reply, "outside the project root") {
+		t.Fatalf("tool result = %q, want it to say the path is outside the root", reply)
 	}
-	if got := sink.asked[0].Target; len(got) != 1 || got[0] != filepath.Join(dir, "outside.txt") {
-		t.Fatalf("confirm targets = %v, want the outside path listed for the consumer", got)
-	}
-	// The refusal must reach the model as the tool result.
-	var refusal string
-	for _, raw := range stub.lastRequest(t)["messages"].([]any) {
-		m := raw.(map[string]any)
-		if m["role"] == "tool" {
-			refusal = fmt.Sprint(m["content"])
-		}
-	}
-	if !strings.Contains(refusal, "refused") {
-		t.Fatalf("tool result = %q, want the refusal", refusal)
+	if len(stub.requests) != 2 {
+		t.Errorf("requests = %d, want the refused call and then the answer", len(stub.requests))
 	}
 }
 
@@ -133,18 +124,22 @@ func TestACDIntoTheProjectRootIsDropped(t *testing.T) {
 	}
 }
 
-// the rewrite reaches the arguments the rest of the run sees, so screen and allow list agree
-func TestAnExecCallLosesItsCDBeforeAnyoneReadsIt(t *testing.T) {
+// the rewrite reaches the arguments the tool itself runs, so the command loses no other argument
+func TestAnExecCallLosesItsCDBeforeTheToolSeesIt(t *testing.T) {
 	a := &Agent{opts: Options{Root: "/work/proj"}}
 	args := a.normalizedArgs("exec_command", []byte(`{"command":"cd /work/proj && go test ./...","timeout":30}`))
-	if got := commandOf(string(args)); got != "go test ./..." {
-		t.Errorf("command = %q", got)
+	var in struct {
+		Command string `json:"command"`
+		Timeout int    `json:"timeout"`
 	}
-	if !strings.Contains(string(args), `"timeout":30`) {
+	if err := json.Unmarshal(args, &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.Command != "go test ./..." {
+		t.Errorf("command = %q", in.Command)
+	}
+	if in.Timeout != 30 {
 		t.Errorf("another argument was lost: %s", args)
-	}
-	if key := callKey("exec_command", string(args)); key != "exec:go test ./..." {
-		t.Errorf("the allow key is %q: with the cd gone a line can be allowed by what it runs", key)
 	}
 	untouched := []byte(`{"path":"cd /work/proj && x"}`)
 	if got := a.normalizedArgs("read_file", untouched); string(got) != string(untouched) {

@@ -35,6 +35,10 @@ func (t *transcript) replay(messages []llm.Message) []string {
 				t.summary(strings.TrimSpace(recap))
 				continue
 			}
+			if strings.HasPrefix(m.Content, agent.StallMark) {
+				t.notice("the model stopped after thinking, before any call or answer: it was asked to carry on")
+				continue // ykode wrote it, so it is neither a card nor an ask to walk back to
+			}
 			// the hour was never saved, and the note ykode added to an ask is not what was typed
 			ask := session.WithoutEnvironment(m.Content)
 			t.user(ask, time.Time{})

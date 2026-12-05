@@ -67,7 +67,7 @@ func (t *transcript) draw(e *entry, width int) []string {
 	case whoDone:
 		rows = []string{styleOK.Render("╰ ✓ ") + styleBold.Render("done in "+duration(e.took)) + styleDim.Render(" · "+clock(e.at)), ""}
 	case whoNotice:
-		for _, row := range wrap(oneLine(e.text, noticeChars), max(inner-2, 1)) {
+		for _, row := range wrap(screenRow(e.text, noticeChars), max(inner-2, 1)) {
 			rows = append(rows, styleDim.Render("· "+row))
 		}
 	case whoTool:
@@ -118,7 +118,7 @@ func toolRow(e entry, width int) string {
 func callHead(mark string, ink lipgloss.Style, tool, note string, width int) string {
 	name := padTo(tool, toolNameWidth)
 	room := max(width-toolRowMark-lipgloss.Width(name), toolRowArgs)
-	note = cutToWidth(oneLine(note, noticeChars), room)
+	note = cutToWidth(screenRow(note, noticeChars), room)
 	return styleRail.Render("┃") + " " + ink.Render(mark) + " " + styleBold.Render(name) + " " + styleDim.Render(note)
 }
 

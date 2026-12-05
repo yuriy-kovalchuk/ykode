@@ -5,21 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
-// Target is a path a tool is about to touch, resolved, plus whether it lies outside the project root.
-type Target struct {
-	Raw      string
-	Resolved string
-	Outside  bool
-}
-
-// resolveTarget makes a model-supplied path absolute; outside paths are reported to the agent, not rejected.
-func resolveTarget(raw, root string) Target {
+// resolveTarget makes a model-supplied path absolute, and says whether it left the project root.
+func resolveTarget(raw, root string) (abs string, outside bool) {
 	p := strings.TrimSpace(raw)
-	var abs string
 	switch {
 	case p == "" || p == ".":
 		abs = root
@@ -31,7 +22,7 @@ func resolveTarget(raw, root string) Target {
 	default:
 		abs = filepath.Clean(filepath.Join(root, p))
 	}
-	return Target{Raw: raw, Resolved: abs, Outside: !within(root, abs)}
+	return abs, !within(root, abs)
 }
 
 // rootWithoutSlash says p is the absolute root, or a path under it, written without its leading slash.
@@ -57,7 +48,7 @@ func within(root, path string) bool {
 	return strings.HasPrefix(path, root)
 }
 
-// scope is the file handle the file tools share: the project Root plus this call's outside approvals.
+// scope is the file handle the file tools share: the one Root they may not leave.
 type scope struct {
 	root   *os.Root
 	dir    string // absolute project root
@@ -67,80 +58,28 @@ type scope struct {
 // aim leaves room for the note that explains a cut, by way of the one arithmetic every caller uses.
 func (s scope) aim() int { return resultCap(s.budget) }
 
-// handle addresses one target as root+name, and releases anything opened for it.
+// handle addresses one file as a name inside the project Root.
 type handle struct {
-	root   *os.Root
-	name   string
-	target Target
-	base   string   // directory the Root sits at; empty for the project Root
-	closer *os.Root // a Root opened for an outside path; nil for in-project ones
+	root *os.Root
+	name string
 }
 
-// close drops the handle's error on purpose: the tool has its result already, and nothing changes it
-func (h handle) close() {
-	if h.closer != nil {
-		_ = h.closer.Close()
-	}
-}
+// close is here so a caller's defer reads the same whatever the handle holds; there is nothing to release.
+func (h handle) close() {}
 
-// display renders a handle-relative path so the model can hand it straight back to another tool.
-func (h handle) display(rel string) string {
-	if h.base == "" {
-		return rel
-	}
-	return h.base + "/" + rel
-}
+// shown is the handle's own path as the model should repeat it, project-relative.
+func (h handle) shown() string { return h.name }
 
-// shown is the handle's own path as the model should repeat it: project-relative inside the root.
-func (h handle) shown() string { return h.display(h.name) }
-
-// open resolves raw into a Root and a name inside it, giving an approved outside path its own Root.
-func (s scope) open(ctx context.Context, raw string) (handle, error) {
-	t := resolveTarget(raw, s.dir)
-	if !t.Outside {
-		rel, err := filepath.Rel(s.dir, t.Resolved)
-		if err != nil {
-			return handle{}, fmt.Errorf("path %q: %w", raw, err)
-		}
-		return handle{root: s.root, name: rel, target: t}, nil
+// open resolves raw into a name inside the Root; a path outside the project is refused, not asked about.
+func (s scope) open(_ context.Context, raw string) (handle, error) {
+	abs, outside := resolveTarget(raw, s.dir)
+	if outside {
+		return handle{}, fmt.Errorf("%q is outside the project root (%s); file tools stay inside it, "+
+			"and a path the model must reach belongs in the project or in exec_command", abs, s.dir)
 	}
-	if !approved(ctx, t.Resolved) {
-		return handle{}, fmt.Errorf("%q is outside the project root (%s) and was not approved", t.Resolved, s.dir)
-	}
-	dir, rel := nearestExistingDir(t.Resolved)
-	outer, err := os.OpenRoot(dir)
+	rel, err := filepath.Rel(s.dir, abs)
 	if err != nil {
-		return handle{}, fmt.Errorf("open %q: %w", dir, err)
+		return handle{}, fmt.Errorf("path %q: %w", raw, err)
 	}
-	return handle{root: outer, name: rel, target: t, base: dir, closer: outer}, nil
-}
-
-// nearestExistingDir walks up to the first directory that exists, with the target named relative to it.
-func nearestExistingDir(path string) (dir, rel string) {
-	dir = filepath.Dir(path)
-	for {
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			if r, err := filepath.Rel(dir, path); err == nil {
-				return dir, r
-			}
-			return dir, filepath.Base(path)
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir { // reached the filesystem root
-			return dir, filepath.Base(path)
-		}
-		dir = parent
-	}
-}
-
-type approvalsKey struct{}
-
-// WithApprovals grants outside paths for one call only; nothing is remembered between calls.
-func WithApprovals(ctx context.Context, paths []string) context.Context {
-	return context.WithValue(ctx, approvalsKey{}, paths)
-}
-
-func approved(ctx context.Context, path string) bool {
-	granted, _ := ctx.Value(approvalsKey{}).([]string)
-	return slices.Contains(granted, path)
+	return handle{root: s.root, name: rel}, nil
 }

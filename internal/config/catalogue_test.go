@@ -11,7 +11,7 @@ import (
 // every setting says what it is now, what it would be with nothing set, and who set it
 func TestEachSettingSaysWhatItIsNowAndWhence(t *testing.T) {
 	user := fakeHome(t)
-	writeSettings(t, filepath.Join(user, "settings.yaml"), "assume_yes: true\npermissions:\n  allow:\n    - exec:go test\n")
+	writeSettings(t, filepath.Join(user, "settings.yaml"), "save_server_cache: true\ntools:\n  disabled:\n    - ask_user\n")
 	t.Setenv("LOCAL_LLM_URL", "http://from-env:8080/v1")
 
 	cfg, err := Load([]string{"--max-turns", "9"})
@@ -19,16 +19,16 @@ func TestEachSettingSaysWhatItIsNowAndWhence(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := cfg.Catalogue()
-	if len(list) < 14 {
+	if len(list) < 12 {
 		t.Fatalf("the list holds %d settings; the file has more to show", len(list))
 	}
 
 	want := []Setting{
-		{Key: "assume_yes", Value: "on", Default: "off", From: FromFile},
-		{Key: "max_turns", Value: "9", Default: "100", From: FromFlag},
+		{Key: "save_server_cache", Value: "on", Default: "off", From: FromFile},
+		{Key: "max_turns", Value: "9", Default: "no cap", From: FromFlag},
 		{Key: "base_url", Value: "http://from-env:8080/v1", Default: defaultBaseURL, From: FromEnv},
 		{Key: "tools.read_lines", Value: "2000", Default: "2000", From: FromDefault},
-		{Key: "permissions.allow", Value: "exec:go test", Default: "", From: FromFile},
+		{Key: "tools.disabled", Value: "ask_user", Default: "", From: FromFile},
 	}
 	for _, w := range want {
 		got, ok := findSetting(list, w.Key)

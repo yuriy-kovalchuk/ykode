@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 )
 
 func TestEveryCommandAnswersSomething(t *testing.T) {
@@ -103,8 +105,8 @@ func TestTheThinkCommandTakesALevel(t *testing.T) {
 	if _, _, err := a.Command(context.Background(), "/think on"); err != nil {
 		t.Fatal(err)
 	}
-	if a.ThinkingLevel() != "medium" {
-		t.Errorf("/think on set %q, want the default depth back", a.ThinkingLevel())
+	if a.ThinkingLevel() != llm.DefaultThinkingLevel {
+		t.Errorf("/think on set %q, want the default depth %q back", a.ThinkingLevel(), llm.DefaultThinkingLevel)
 	}
 }
 
@@ -154,7 +156,7 @@ func TestCompactStopsWhenTheCallerCancels(t *testing.T) {
 		return sse("", "", "read_file", []string{`{"path":"` + name + `"}`}, "tool_calls")
 	}
 	stub := &stubServer{scripts: []string{read(0), read(1), read(2), sse("", "all read", "", nil, "stop")}}
-	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{decision: Allow}, dir)
+	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{}, dir)
 	defer done()
 	if err := a.Ask(context.Background(), "read them"); err != nil {
 		t.Fatal(err)

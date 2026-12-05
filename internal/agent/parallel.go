@@ -12,17 +12,18 @@ import (
 // runToolCalls appends one role:"tool" message per call: the API wants an answer for every tool_call.
 func (a *Agent) runToolCalls(ctx context.Context, calls []llm.ToolCall) {
 	ids := a.nextCallIDs(len(calls)) // numbered in call order whether the work overlaps or not
+	note := a.planReminder(calls)    // decided before the calls run: a plan call among them clears it
 	if a.allReadOnly(calls) && len(calls) > 1 {
-		a.runAtOnce(ctx, calls, ids)
+		a.runAtOnce(ctx, calls, ids, note)
 		return
 	}
 	for i, call := range calls {
-		a.add(a.toolMessage(call, a.runTool(ctx, call, ids[i]), ids[i]))
+		a.add(withNote(a.toolMessage(call, a.runTool(ctx, call, ids[i]), ids[i]), note, i == len(calls)-1))
 	}
 }
 
 // runAtOnce runs a batch of read-only calls together and keeps their replies in call order.
-func (a *Agent) runAtOnce(ctx context.Context, calls []llm.ToolCall, ids []string) {
+func (a *Agent) runAtOnce(ctx context.Context, calls []llm.ToolCall, ids []string, note string) {
 	results := make([]tools.Result, len(calls))
 	var wg sync.WaitGroup
 	for i, call := range calls {
@@ -34,7 +35,7 @@ func (a *Agent) runAtOnce(ctx context.Context, calls []llm.ToolCall, ids []strin
 	}
 	wg.Wait()
 	for i, call := range calls {
-		a.add(a.toolMessage(call, results[i], ids[i]))
+		a.add(withNote(a.toolMessage(call, results[i], ids[i]), note, i == len(calls)-1))
 	}
 }
 

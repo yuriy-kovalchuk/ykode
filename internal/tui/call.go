@@ -54,13 +54,13 @@ func noteFor(tool, args, result string, failed bool, root string) string {
 	said := shorten(summaryLine(result), root)
 	switch {
 	case failed:
-		return oneLine(what+" · "+said, noticeChars)
+		return screenRow(what+" · "+said, noticeChars)
 	case tool == "exec_command" && what != "":
 		how := exitSaid(result)
 		if how == "" {
 			how = printedSaid(result)
 		}
-		return oneLine(what+" · "+oneLine(how, execNoteTail), noticeChars)
+		return screenRow(what+" · "+screenRow(how, execNoteTail), noticeChars)
 	case tool == "plan" && what != "":
 		return what // how far the plan got and what it is on now: the pinned panel has the steps
 	case said == "":
@@ -81,7 +81,7 @@ func described(tool, args, root string) string {
 	if args == "" || !json.Valid([]byte(args)) {
 		return ""
 	}
-	return shorten(oneLine(tools.Describe(tool, args), execNoteRun), root)
+	return shorten(screenRow(tools.Describe(tool, args), execNoteRun), root)
 }
 
 // fullCommand is what a command call ran, whole and with its own line breaks; "" for any other call
@@ -101,7 +101,7 @@ func fullRows(c call, root string, width int) []string {
 		return nil
 	}
 	room := max(width-toolRowMark-toolNameWidth, toolRowArgs)
-	if !strings.Contains(c.full, "\n") && strings.Contains(cutToWidth(oneLine(c.note, noticeChars), room), shorten(c.full, root)) {
+	if !strings.Contains(c.full, "\n") && strings.Contains(cutToWidth(screenRow(c.note, noticeChars), room), shorten(c.full, root)) {
 		return nil
 	}
 	lead := lipgloss.Width(tailLead)
@@ -130,7 +130,7 @@ func exitSaid(result string) string {
 	for _, line := range strings.Split(result, "\n") {
 		switch {
 		case strings.HasPrefix(line, "[exit status "):
-			return "exit " + oneLine(strings.TrimSuffix(strings.TrimPrefix(line, "[exit status "), "]"), 12)
+			return "exit " + screenRow(strings.TrimSuffix(strings.TrimPrefix(line, "[exit status "), "]"), 12)
 		case strings.HasPrefix(line, "[command killed after its "):
 			return "killed at its timeout"
 		case line == "[cancelled]":

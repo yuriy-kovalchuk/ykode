@@ -54,7 +54,7 @@ changes everything else, `/help` lists the commands and `?` lists the keys.
 |---|---|
 | [Installing](docs/install.md) | building from source, release binaries and checking their signatures, the server's flags |
 | [Settings](docs/settings.md) | where settings come from, every setting, the flags, the server's cache across runs, themes |
-| [Tools](docs/tools.md) | the six tools, how files and commands are confined and confirmed, pictures |
+| [Tools](docs/tools.md) | the six tools, how files and commands are confined, pictures |
 | [Commands and keys](docs/usage.md) | how a turn runs, every slash command and every key |
 | [Developing](docs/development.md) | make targets, evals, releasing |
 | [Changelog](CHANGELOG.md) | what changed, release by release |
@@ -64,9 +64,9 @@ changes everything else, `/help` lists the commands and `?` lists the keys.
 - **No cloud provider and no auth token.** No request carries an `Authorization` header, and no key is
   read from a flag, a variable or a file.
 - **No plugins and no MCP.** The callable tools are the six in [Tools](docs/tools.md).
-- **No OS sandbox.** The confinement is the project root plus your confirmation, and a command reaches
-  whatever your permissions reach, including the network. To fence commands in, run ykode inside a
-  container with only the project mounted.
+- **No OS sandbox.** The file tools stay inside `--root`, but `exec_command` reaches whatever your
+  permissions reach, including the network, so the confinement is not a security boundary. To fence
+  commands in, run ykode inside a container with only the project mounted.
 - **No Windows port.** A command runs in its own process group so that cancelling it takes its
   children too, which relies on `setpgid` and `kill(-pid)`.
 

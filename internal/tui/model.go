@@ -54,6 +54,7 @@ type model struct {
 	histIdx    int
 	unsent     string // what is in the box while the earlier prompts are being read
 	planFolded bool   // ctrl+o folds the plan to its heading
+	compacting bool   // /compact is writing its summary: running, but with no reply to stop
 	showKeys   bool   // ? lists the keys above the prompt
 	unseen     bool   // output arrived below while the reader was scrolled up
 	bottom     string // what sits under the session this message; "" until someone asks for it
@@ -81,7 +82,7 @@ type model struct {
 
 func newModel(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config) *model {
 	input := textarea.New()
-	input.Placeholder = "Hello hello"
+	input.Placeholder = ""
 	input.Prompt = ""
 	input.ShowLineNumbers = false
 	// the box sizes itself to its wrapped rows, so its count and its drawing can never disagree
@@ -167,6 +168,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 	}
+	if press, ok := msg.(tea.KeyPressMsg); ok && press.String() == "ctrl+z" {
+		// before any overlay: the terminal goes back to the shell as it would from any program, and fg returns
+		return m, tea.Suspend
+	}
+	if _, resumed := msg.(tea.ResumeMsg); resumed {
+		m.refresh() // the shell drew over the screen meanwhile
+		return m, nil
+	}
 	if m.modal != nil {
 		if cmd, taken := m.modalMsg(msg); taken {
 			return m, cmd
@@ -204,11 +213,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case branchTickMsg:
 		m.checkBranch()
 		return m, m.watchBranch()
-	case confirmMsg:
-		// parallel calls can ask at once: the first asks, the rest wait their turn
-		m.pending = append(m.pending, &question{text: msg.ev.Text, tool: msg.ev.Tool, args: msg.ev.Args, target: msg.ev.Target, reply: msg.reply})
-		m.refresh()
-		return m, nil
 	case askMsg:
 		// the model asked in words; the box under the bar is where they come back
 		m.pending = append(m.pending, &question{text: msg.ev.Text, options: msg.ev.Options, words: msg.reply})
@@ -229,12 +233,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case compactDoneMsg:
-		m.running = false
+		m.running, m.compacting = false, false
 		m.took = time.Since(m.started)
 		m.cancel = nil
 		m.log.notice(strings.TrimSuffix(agent.CompactReport(msg.freed), "\n"))
+		cmd := m.startWaiting() // typed while the fold ran, so it goes now, as after a turn
 		m.refresh()
-		return m, nil
+		return m, cmd
 	case runDoneMsg:
 		m.running = false
 		m.took = time.Since(m.started)
@@ -243,10 +248,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.err = msg.err.Error()
 		}
-		var cmd tea.Cmd
-		if ask, ok := m.agent.NextWaiting(); ok {
-			cmd = m.start(ask) // an ask that never reached a round-trip starts as an ordinary prompt
-		}
+		cmd := m.startWaiting()
 		m.refresh()
 		return m, cmd
 	case pastedMsg:

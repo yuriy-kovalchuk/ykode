@@ -58,13 +58,13 @@ func sessionLine(s status) string {
 		branch = " (" + s.branch + ")"
 	}
 	// the path is cut, never the branch: the branch is the part of this row that changes
-	where := styleDim.Render(oneLine(shortenHome(s.root), max(rootRoom-lipgloss.Width(branch), 1))) + styleCode.Render(branch)
+	where := styleDim.Render(screenRow(shortenHome(s.root), max(rootRoom-lipgloss.Width(branch), 1))) + styleCode.Render(branch)
 	depth := styleGutter.Render("✦ " + s.thinking)
 	if s.thinking == llm.ThinkingOff {
 		depth = styleDim.Render("thinking off")
 	}
 	return align([]string{styleAccent.Render("◆ ") + where},
-		[]string{styleAccent.Render(oneLine(s.model, modelRoom)), depth}, s.width)
+		[]string{styleAccent.Render(screenRow(s.model, modelRoom)), depth}, s.width)
 }
 
 // statusLine is the footer's second row: what the conversation has cost, and what is happening now.

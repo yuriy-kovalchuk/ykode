@@ -22,6 +22,7 @@ type Agent struct {
 	opts            Options
 	sink            Sink
 	callSeq         int          // numbers the r1, r2... ids the summaries share
+	sincePlan       int          // rounds of calls since the model last wrote its plan, for the reminder
 	prompt          string       // the system message, built once so the cached prefix never moves
 	branch          string       // the branch the prompt was built on, which the screen can show at once
 	task            string       // the prompt being answered, which compaction keeps word for word
@@ -29,7 +30,6 @@ type Agent struct {
 	readFiles       []string     // files the folded turns read, oldest first
 	modifiedFiles   []string     // and the ones they wrote or edited
 	compactedAt     int          // tool calls in the history when it was last folded; -1 = never
-	perms           *permissions // what the user has already agreed to keep allowing
 	sessionBroken   atomic.Bool  // the session log failed once: say so once, not per message
 	unfinishedNoted atomic.Bool  // a reply that ended without saying it was finished: said once per run
 	turnRunning     atomic.Bool  // a round-trip is in flight: the history belongs to the goroutine answering
@@ -45,6 +45,9 @@ type Agent struct {
 	work            contextWork // what this ask had to do to fit the conversation in, for a front end to say so
 	waitingMu       sync.Mutex  // asks typed while a turn ran, taken between round-trips
 	waiting         []string    // what the user typed into a run that is still going
+	flightMu        sync.Mutex  // guards stopFlight, which the screen calls while the run streams
+	stopFlight      func()      // ends the reply in flight, nil between replies
+	sentNow         atomic.Bool // the reply in flight was stopped so a waiting ask goes at once
 	efforts         efforts     // the effort words each model was refused, learned as the turns run
 }
 
@@ -64,7 +67,6 @@ func New(client *llm.Client, registry *tools.Registry, model string, opts Option
 	a.tools = registry.Without(opts.Disabled...)
 	a.meter = newMeter()
 	a.publishUsage()
-	a.perms = newPermissions(opts.Allow)
 	runs := !slices.Contains(opts.Disabled, "exec_command")
 	a.prompt = withInstructions(withEnvironment(promptWithout(SystemPrompt, opts.Disabled), opts.Root, runs), opts.Instructions)
 	a.branch = GitBranch(opts.Root)
@@ -177,11 +179,11 @@ func highestCallID(messages []llm.Message) int {
 
 func (a *Agent) tell(text string) { a.emit(Event{Kind: Notice, Turn: a.turnNo(), Text: text}) }
 
-func (a *Agent) emit(ev Event) Decision {
+func (a *Agent) emit(ev Event) {
 	if ev.Turn == 0 {
 		ev.Turn = a.turnNo()
 	}
-	return a.sink.Emit(ev)
+	a.sink.Emit(ev)
 }
 
 // turnNo is the round-trip now running, 0 between turns, so a notice can say which turn it is

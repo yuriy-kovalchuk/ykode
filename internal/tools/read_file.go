@@ -20,7 +20,7 @@ const (
 	maxScannedFileBytes = 1 << 20 // read_file refuses a file larger than this
 )
 
-// ReadFile returns a slice of a file, numbered like cat -n.
+// ReadFile returns a slice of a file, with a header naming the lines it holds.
 type ReadFile struct {
 	scope
 	Lines int // window when the model omits limit; 0 means defaultReadLimit
@@ -50,8 +50,6 @@ func (*ReadFile) Description() string {
 	return "Read a file. A text file: the header gives the range and total lines; the text has no line numbers. A picture (png, jpeg, gif, webp) comes back as an image, sent at up to 2000x2000."
 }
 
-func (*ReadFile) NeedsConfirm() bool { return false }
-
 func (*ReadFile) Schema() json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{
 	  "type": "object",
@@ -62,14 +60,6 @@ func (*ReadFile) Schema() json.RawMessage {
 	  },
 	  "required": ["path"]
 	}`, defaultReadLimit))
-}
-
-func (t *ReadFile) Targets(args json.RawMessage) ([]Target, error) {
-	var in readInput
-	if err := decodeArgs(args, &in); err != nil {
-		return nil, err
-	}
-	return []Target{resolveTarget(in.Path, t.dir)}, nil
 }
 
 // Run answers in text; the picture a call opened belongs to the message the model reads

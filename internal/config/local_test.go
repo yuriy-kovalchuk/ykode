@@ -15,7 +15,7 @@ func TestAChangeWithoutAProjectFileGoesToTheGlobalOne(t *testing.T) {
 	user := fakeHome(t)
 	root := t.TempDir()
 
-	path, local, err := Set(root, "assume_yes", "on")
+	path, local, err := Set(root, "save_server_cache", "on")
 	if err != nil {
 		t.Fatal(err)
 	}

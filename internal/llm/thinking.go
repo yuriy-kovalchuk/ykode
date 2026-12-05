@@ -9,13 +9,13 @@ import (
 // Thinking levels, named as pi names them; each goes to the server as the reasoning_effort word it spells.
 const (
 	ThinkingOff          = "off"
-	DefaultThinkingLevel = "medium"
+	DefaultThinkingLevel = "high"
 	EffortNone           = "none" // the word off is sent as: llama.cpp, strata and radiance all read it as no thinking
 	MinAnswerTokens      = 1024   // what the answer keeps of a reply once thinking takes its share
 )
 
 // thinkingLevels are shallowest first; the effort words they send line up with them one for one
-var thinkingLevels = []string{ThinkingOff, "minimal", "low", DefaultThinkingLevel, "high", "xhigh", "max"}
+var thinkingLevels = []string{ThinkingOff, "minimal", "low", "medium", DefaultThinkingLevel, "xhigh", "max"}
 
 // ThinkingLevels lists the levels shallowest first, for help text and for an error that names them.
 func ThinkingLevels() []string { return slices.Clone(thinkingLevels) }

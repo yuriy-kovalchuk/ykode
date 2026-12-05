@@ -73,11 +73,6 @@ func (Exec) Description() string {
 		"Filter in the command itself (grep, awk, a short script) so only what answers the question comes back."
 }
 
-func (Exec) NeedsConfirm() bool { return true }
-
-// Targets reports no paths: a shell command has no single path to confirm.
-func (Exec) Targets(json.RawMessage) ([]Target, error) { return nil, nil }
-
 func (Exec) Schema() json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{
 	  "type": "object",
@@ -208,10 +203,11 @@ func PruneSpillLogs(dir string, maxAge time.Duration) (int, error) {
 			continue
 		}
 		info, err := e.Info()
-		if err != nil || time.Since(info.ModTime()) < maxAge {
-			if err != nil {
-				skipped++
-			}
+		if err != nil {
+			skipped++
+			continue
+		}
+		if time.Since(info.ModTime()) < maxAge {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {

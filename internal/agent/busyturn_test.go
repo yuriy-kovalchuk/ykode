@@ -155,22 +155,27 @@ func TestSwitchingConversationMidTurnIsRefusedAndKeepsThisOne(t *testing.T) {
 	}
 
 	held := &heldServer{release: make(chan struct{})}
-	server := httptest.NewServer(held)
+	asked := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{} // the ask has joined the history by the time its request arrives
+		held.ServeHTTP(w, r)
+	}))
 	defer func() { held.done(); server.Close() }()
 
 	a := New(llm.NewClient(server.URL+"/v1"), nil, "test-model", Options{Root: dir}, &captureSink{})
 	a.add(llm.Message{Role: "user", Content: "what this run is saying"})
 	go func() { _ = a.Ask(context.Background(), "work") }()
-	if !waitUntil(func() bool { return a.turnBusy() }, time.Second) {
-		held.done()
-		t.Fatal("the turn never marked the run busy")
+	select {
+	case <-asked:
+	case <-time.After(time.Second):
+		t.Fatal("the turn never reached the server")
 	}
 
 	if err := a.ContinueFrom(sessions, "s20260101-110000.000"); err == nil {
 		t.Error("another conversation was put in this run's place mid-turn")
 	}
 	got := a.Conversation()
-	if len(got) != 2 || got[1].Content != "what this run is saying" {
+	if len(got) != 3 || got[1].Content != "what this run is saying" || !strings.HasPrefix(got[2].Content, "work") {
 		t.Errorf("the refused switch changed this run's conversation: %d messages", len(got))
 	}
 	held.done()

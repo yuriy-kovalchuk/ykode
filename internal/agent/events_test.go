@@ -81,7 +81,7 @@ func TestToolEventsCarryTheWholeCallAndResult(t *testing.T) {
 		sse("", "done", "", nil, "stop"),
 	}}
 	sink := &captureSink{}
-	a, done := newAgent(t, stub, Options{MaxTurns: 3, MaxTokens: 512, AssumeYes: true}, sink)
+	a, done := newAgent(t, stub, Options{MaxTurns: 3, MaxTokens: 512}, sink)
 	defer done()
 	if err := a.Ask(context.Background(), "write it"); err != nil {
 		t.Fatal(err)

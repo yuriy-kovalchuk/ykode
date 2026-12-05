@@ -100,20 +100,6 @@ func TestTwoHunksAreSetApart(t *testing.T) {
 	}
 }
 
-// an edit is asked about as the change it would make, before the file is touched
-func TestAnEditIsAskedAboutAsAChange(t *testing.T) {
-	change := askedChange("edit_file", `{"path":"a.go","edits":[{"old_text":"x := 1\nreturn","new_text":"x := 2\nreturn"}]}`)
-	plain := stripCodes(strings.Join(changeRows(change, 0, 60), "\n"))
-	for _, want := range []string{"- x := 1", "+ x := 2"} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("%q missing from the question:\n%s", want, plain)
-		}
-	}
-	if askedChange("write_file", `{"path":"a.go","content":"x"}`) != "" {
-		t.Error("a call that is not an edit was read as one")
-	}
-}
-
 func TestAFailureTailLeavesOutItsOwnNote(t *testing.T) {
 	var log transcript
 	args := `{"command":"make"}`
@@ -156,11 +142,12 @@ func TestALongChangeIsShownWhole(t *testing.T) {
 	}
 }
 
-// the question above the prompt has little room: it shows the start of an edit and counts the rest
-func TestAQuestionShowsTheStartOfALongChange(t *testing.T) {
+// a change with little room shows its start and counts what it left out
+func TestAChangeWithLittleRoomCountsWhatItLeftOut(t *testing.T) {
+	const room = 16
 	change := strings.Repeat("+a line of the edit\n", 40)
-	rows := changeRows(change, askChange, 80)
-	if len(rows) != askChange+1 || !strings.Contains(stripCodes(rows[askChange]), "24 more lines") {
+	rows := changeRows(change, room, 80)
+	if len(rows) != room+1 || !strings.Contains(stripCodes(rows[room]), "24 more lines") {
 		t.Errorf("%d rows, the last %q", len(rows), stripCodes(rows[len(rows)-1]))
 	}
 }

@@ -47,15 +47,15 @@ func settingsModel(t *testing.T) *model {
 		ReadLines: 150, SafetyMargin: 4096,
 		ExecTimeout: time.Minute, StreamIdle: 2 * time.Minute,
 		KeepSessions: 720 * time.Hour, KeepCommandLogs: 24 * time.Hour,
-		// as a run that read the file below resolved it: the never-ask list was set there
-		Allow: []string{"exec:go test"},
+		// as a run that read the file below resolved it: the list was set there
+		DisabledTools: []string{"exec_command"},
 	}
 	return m
 }
 
 // the list shows every knob, and what someone changed stands out from what nobody chose
 func TestSettingsListsEveryKnobAndWhatWasChanged(t *testing.T) {
-	settingsHome(t, "# mine\nmax_turns: 30\npermissions:\n  allow:\n    - exec:go test\n")
+	settingsHome(t, "# mine\nmax_turns: 30\ntools:\n  disabled:\n    - exec_command\n")
 	m := settingsModel(t)
 
 	out := stripCodes(m.settings("/settings"))
@@ -64,15 +64,15 @@ func TestSettingsListsEveryKnobAndWhatWasChanged(t *testing.T) {
 			t.Errorf("the list is missing %q:\n%s", want, out)
 		}
 	}
-	if line := rowFor(out, "max_turns"); !strings.Contains(line, "was 100 · file") {
+	if line := rowFor(out, "max_turns"); !strings.Contains(line, "was no cap · file") {
 		t.Errorf("a knob someone changed is not marked as changed: %q", line)
 	}
 	// the pointer is not a knob any more: the screen never asks the terminal for it
 	if strings.Contains(out, "mouse") {
 		t.Errorf("the list still offers the retired mouse key:\n%s", out)
 	}
-	if line := rowFor(out, "permissions.allow"); !strings.Contains(line, "exec:go test") {
-		t.Errorf("the never-ask list is not shown: %q", line)
+	if line := rowFor(out, "tools.disabled"); !strings.Contains(line, "exec_command") {
+		t.Errorf("the switched-off list is not shown: %q", line)
 	}
 	if line := rowFor(out, "model"); !strings.Contains(line, "unset") || strings.Contains(line, "was") {
 		t.Errorf("a knob nobody set should read as unset and say nothing else: %q", line)
@@ -81,10 +81,11 @@ func TestSettingsListsEveryKnobAndWhatWasChanged(t *testing.T) {
 
 // one knob explained: what it is for, what it is now, what it would be, its choices, how to change it
 func TestOneKnobIsExplainedRatherThanListed(t *testing.T) {
+	settingsHome(t, "")
 	m := settingsModel(t)
 	out := stripCodes(m.settings("/settings thinking_level"))
 	for _, want := range []string{
-		"how deeply the model thinks", "now medium · default medium · from default",
+		"how deeply the model thinks", "now medium · default high · from default",
 		"choices: off, minimal, low, medium, high, xhigh, max", "change it: on the screen a bare /settings opens",
 	} {
 		if !strings.Contains(out, want) {
@@ -159,7 +160,7 @@ func TestSettingsOpensTheListOfEverySetting(t *testing.T) {
 	}
 	view := stripCodes(m.render())
 	for _, want := range []string{"Settings", "MODEL", "Server & model", "Thinking level", "Round-trips per ask",
-		"PERMISSIONS", "Skip write confirmations", "esc closes"} {
+		"TOOLS", "Tools switched off", "esc closes"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the list lacks %q:\n%s", want, view)
 		}
@@ -219,15 +220,15 @@ func settingsFile(t *testing.T, dir string) string {
 func TestASwitchTurnsOverAndTheSessionFollows(t *testing.T) {
 	dir := settingsHome(t, "")
 	m := newTestModel()
-	openRow(t, m, "assume_yes")
+	openRow(t, m, "save_server_cache")
 	m.Update(enter)
-	if !fileHas(t, dir, "assume_yes: true") {
+	if !fileHas(t, dir, "save_server_cache: true") {
 		t.Error("the switch was not written")
 	}
-	if !m.cfg.AssumeYes {
+	if !m.cfg.SaveServerCache {
 		t.Error("the screen still reads the old value")
 	}
-	if got := stripCodes(m.render()); !regexp.MustCompile(`Skip write confirmations\s+● on`).MatchString(got) {
+	if got := stripCodes(m.render()); !regexp.MustCompile(`Keep the server's cache\s+● on`).MatchString(got) {
 		t.Errorf("the row does not show the new value:\n%s", got)
 	}
 }
@@ -256,18 +257,18 @@ func TestAChoiceOpensAMenuOfItsOptions(t *testing.T) {
 	openRow(t, m, "thinking_level")
 	m.Update(enter)
 	view := stripCodes(m.render())
-	if !strings.Contains(view, "pick one") || !regexp.MustCompile(`● medium`).MatchString(view) {
+	if !strings.Contains(view, "pick one") || !regexp.MustCompile(`● high`).MatchString(view) {
 		t.Fatalf("no menu with the chosen level marked:\n%s", view)
 	}
 	m.Update(down)
 	m.Update(enter)
-	if m.screen.menu != nil || m.agent.ThinkingLevel() != "high" || !fileHas(t, dir, "thinking_level: high") {
-		t.Errorf("menu open %v, level %q: enter should pick high and close", m.screen.menu != nil, m.agent.ThinkingLevel())
+	if m.screen.menu != nil || m.agent.ThinkingLevel() != "xhigh" || !fileHas(t, dir, "thinking_level: xhigh") {
+		t.Errorf("menu open %v, level %q: enter should pick xhigh and close", m.screen.menu != nil, m.agent.ThinkingLevel())
 	}
 	m.Update(enter)
 	m.Update(down)
 	m.Update(esc)
-	if m.screen.menu != nil || m.agent.ThinkingLevel() != "high" {
+	if m.screen.menu != nil || m.agent.ThinkingLevel() != "xhigh" {
 		t.Error("esc in the menu changed the level or left the menu open")
 	}
 }
@@ -326,7 +327,7 @@ func TestASettingIsResetToItsDefault(t *testing.T) {
 	m := newTestModel()
 	openRow(t, m, "max_turns")
 	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
-	if fileHas(t, dir, "max_turns") || m.cfg.MaxTurns != 100 {
+	if fileHas(t, dir, "max_turns") || m.cfg.MaxTurns != 0 {
 		t.Errorf("r left max_turns at %d:\n%s", m.cfg.MaxTurns, settingsFile(t, dir))
 	}
 	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
@@ -359,24 +360,10 @@ func TestTheToolsListIsAChecklistOfEveryTool(t *testing.T) {
 	}
 }
 
-// a typed list takes an entry from its last row and gives one up with d, and the next start is said
-func TestATypedListAddsAndRemovesEntries(t *testing.T) {
-	dir := settingsHome(t, "")
+// a setting only the next start takes says so on its row, so nobody waits for one that is not coming
+func TestASettingThatWaitsForTheNextStartSaysSo(t *testing.T) {
+	settingsHome(t, "")
 	m := newTestModel()
-	openRow(t, m, "permissions.allow")
-	m.Update(enter)
-	m.Update(enter) // the only row is the one that adds
-	m.screen.menu.input.SetValue("exec:go test")
-	m.Update(enter)
-	if !fileHas(t, dir, "exec:go test") {
-		t.Fatal("the entry was not added")
-	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyHome})
-	m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-	if fileHas(t, dir, "exec:go test") || len(m.cfg.Allow) != 0 {
-		t.Errorf("d did not take the entry off:\n%s", settingsFile(t, dir))
-	}
-	m.Update(esc)
 	openRow(t, m, "stream_idle_sec")
 	if view := stripCodes(m.render()); !strings.Contains(view, "applies at the next start") {
 		t.Errorf("a startup-only setting does not say so:\n%s", view)
@@ -469,11 +456,11 @@ func TestTheThinkingLevelSaysTheEffortWordItSends(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	openRow(t, m, "thinking_level")
-	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort medium") {
+	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort high") {
 		t.Errorf("the level does not say what it sends:\n%s", view)
 	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyRight}) // medium -> high
-	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort high") {
+	m.Update(tea.KeyPressMsg{Code: tea.KeyRight}) // high -> xhigh
+	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort xhigh") {
 		t.Errorf("the word did not follow the level:\n%s", view)
 	}
 	for i := 0; m.cfg.ThinkingLevel != "off" && i < 10; i++ {
