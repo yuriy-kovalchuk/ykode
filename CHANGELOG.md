@@ -40,6 +40,14 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
   its rules — the newest two call blocks and a fifth of the window — because it costs a request and has
   to be worth it. A fold you ask for has no such floor: a conversation of one call folds too, and one
   smaller than the room the automatic fold keeps folds instead of saying there is too little to fold.
+- **`/compact` takes words that say what the summary must keep.** `/compact keep the test names and the
+  two commands` folds as before and puts that line under the sections the summary is written in, so a fold
+  you care about can be aimed instead of hoping the model guessed. A bare `/compact` asks exactly what it
+  asked before, so the prefix it shares with the turns stays cacheable.
+- **A long summary is no longer cut at 6,000 characters.** The recap is the only memory of the folded
+  turns, and the cut landed wherever the 6,000th character fell — which in practice took the end of
+  `## Next steps`, the one section the next ask acts on. The summary now ends where the model ends it,
+  inside the room the request was given.
 - **An open plan the model stops updating is named back to it.** After six rounds of calls with no plan
   call while a step is still open, the newest result ends with a line naming the step the plan is on and
   asking for it to be marked as it finishes; the plan tool's description asks for the same. Models tended

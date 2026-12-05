@@ -445,7 +445,7 @@ func TestAFoldAskedForTakesEverythingOlderThanTheNewestCall(t *testing.T) {
 	}
 	messages := len(a.history)
 
-	if freed := a.CompactAll(context.Background()); freed <= 0 {
+	if freed := a.CompactAll(context.Background(), ""); freed <= 0 {
 		t.Errorf("a fold asked for freed %d tokens", freed)
 	}
 	if len(a.history) >= messages {
@@ -477,7 +477,7 @@ func TestAFoldAskedForFoldsASingleCallConversation(t *testing.T) {
 	if freed := a.Compact(context.Background()); freed != 0 {
 		t.Errorf("the run's own fold freed %d tokens of a conversation with one call", freed)
 	}
-	if freed := a.CompactAll(context.Background()); freed <= 0 {
+	if freed := a.CompactAll(context.Background(), ""); freed <= 0 {
 		t.Errorf("a fold asked for of a conversation with one call freed %d tokens", freed)
 	}
 	if len(a.history) != 4 {
@@ -506,7 +506,7 @@ func TestAFoldOfAResumedConversationThatBeginsWithACall(t *testing.T) {
 		{Role: "tool", ToolCallID: "c2", CallID: "c2", Name: "read_file", Content: "the second file"},
 	})
 
-	freed := a.CompactAll(context.Background())
+	freed := a.CompactAll(context.Background(), "")
 	if freed <= 0 {
 		var said []string
 		for _, ev := range sink.events {
@@ -532,7 +532,7 @@ func TestTheFoldAsksWithOneSwitchForThinkingOff(t *testing.T) {
 	}}
 	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, ThinkingLevel: "high"}, &captureSink{}, t.TempDir())
 	defer done()
-	folded(t, a)
+	folded(t, a, "")
 
 	ask := stub.lastRequest(t)
 	if ask["reasoning_effort"] != "high" {
@@ -552,7 +552,7 @@ func TestTheFoldTurnsThinkingOffWhenTheFirstSummaryIsNothing(t *testing.T) {
 	}}
 	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, ThinkingLevel: "high"}, &captureSink{}, t.TempDir())
 	defer done()
-	folded(t, a)
+	folded(t, a, "")
 
 	if len(stub.requests) != 2 {
 		t.Fatalf("the fold was asked %d times, want the summary asked for twice", len(stub.requests))
@@ -566,8 +566,8 @@ func TestTheFoldTurnsThinkingOffWhenTheFirstSummaryIsNothing(t *testing.T) {
 	}
 }
 
-// folded runs one fold of a conversation whose older part is worth more than a recap
-func folded(t *testing.T, a *Agent) {
+// folded runs one fold of a conversation whose older part is worth more than a recap, narrowed by focus
+func folded(t *testing.T, a *Agent, focus string) {
 	t.Helper()
 	call := func(id string) llm.ToolCall {
 		return llm.ToolCall{ID: id, Type: "function",
@@ -581,7 +581,7 @@ func folded(t *testing.T, a *Agent) {
 	a.add(result("c1", strings.Repeat("a line of the file that was read\n", 40)))
 	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c2")}})
 	a.add(result("c2", "the second file"))
-	if freed := a.CompactAll(context.Background()); freed <= 0 {
+	if freed := a.CompactAll(context.Background(), focus); freed <= 0 {
 		t.Fatalf("a fold asked for freed %d tokens", freed)
 	}
 }
@@ -907,4 +907,64 @@ func TestTheFoldAsksWithTheTurnsOwnEffortWord(t *testing.T) {
 		t.Errorf("the turns sent %v and the fold %v: want the same word", stub.requests[0]["reasoning_effort"],
 			fold["reasoning_effort"])
 	}
+}
+
+// the words after /compact are what the summary is told to keep, under the sections it must still write
+func TestTheWordsAfterCompactAreWhatTheSummaryIsToldToKeep(t *testing.T) {
+	stub := &stubServer{scripts: []string{sse("", "## Goal\nread the file\n", "", nil, "stop")}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000}, &captureSink{}, t.TempDir())
+	defer done()
+	folded(t, a, "keep the test names")
+
+	ask := lastAsked(t, stub)
+	if !strings.Contains(ask, "keep the test names") {
+		t.Errorf("the fold was not told what to keep:\n%.400s", ask)
+	}
+	if !strings.Contains(ask, "## Goal") || !strings.Contains(ask, "## Next steps") {
+		t.Errorf("the words after /compact replaced the sections instead of narrowing them:\n%.400s", ask)
+	}
+}
+
+// a fold nobody narrowed asks exactly what it always asked, so the prefix it shares stays cacheable
+func TestABareCompactAsksWhatItAlwaysAsked(t *testing.T) {
+	stub := &stubServer{scripts: []string{sse("", "## Goal\nread the file\n", "", nil, "stop")}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000}, &captureSink{}, t.TempDir())
+	defer done()
+	folded(t, a, "")
+
+	if ask := lastAsked(t, stub); strings.Contains(ask, "asked the summary to keep") {
+		t.Errorf("a fold nobody narrowed asked for something to keep:\n%.400s", ask)
+	}
+}
+
+// a summary longer than the cut that used to truncate it is kept whole, next steps and all
+func TestASummaryLongerThanTheOldCutIsKeptWhole(t *testing.T) {
+	summary := "## Goal\nread the file\n" + strings.Repeat("more of the summary that was written\n", 700)
+	stub := &stubServer{scripts: []string{sse("", summary, "", nil, "stop")}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 40000}, &captureSink{}, t.TempDir())
+	defer done()
+	call := func(id string) llm.ToolCall {
+		return llm.ToolCall{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a.go"}`)}}
+	}
+	a.add(llm.Message{Role: "user", Content: "read it"})
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c1")}})
+	a.add(llm.Message{Role: "tool", ToolCallID: "c1", CallID: "c1", Name: "read_file",
+		Content: strings.Repeat("a line of the file that was read\n", 800)})
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c2")}})
+	a.add(llm.Message{Role: "tool", ToolCallID: "c2", CallID: "c2", Name: "read_file", Content: "the second file"})
+
+	if freed := a.CompactAll(context.Background(), ""); freed <= 0 {
+		t.Fatalf("a fold asked for freed %d tokens", freed)
+	}
+	if recap := a.history[1].Content; !strings.Contains(recap, strings.TrimRight(summary, " \n")) {
+		t.Errorf("the recap lost the end of a %d character summary", len(summary))
+	}
+}
+
+// lastAsked is what the model was last asked, as the server received it
+func lastAsked(t *testing.T, stub *stubServer) string {
+	t.Helper()
+	messages := stub.lastRequest(t)["messages"].([]any)
+	return messages[len(messages)-1].(map[string]any)["content"].(string)
 }

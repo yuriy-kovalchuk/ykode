@@ -31,7 +31,7 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	text := m.pastes.expand(shown)
 
 	if strings.HasPrefix(text, "/") {
-		name, _, _ := strings.Cut(text, " ")
+		name, rest, _ := strings.Cut(text, " ")
 		if m.running && (name == "/exit" || name == "/quit") {
 			m.cancelRun() // leaving cancels the turn rather than racing it
 		}
@@ -43,7 +43,7 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 		}
 		if name == "/compact" {
 			// the gate above holds /compact, since the fold replaces the turns a request is built from
-			return m, m.compact()
+			return m, m.compact(strings.TrimSpace(rest))
 		}
 		if name == "/create-local-setting" {
 			// the project gets its own settings file here, and every change after this lands in it
@@ -158,14 +158,14 @@ func (m *model) begin() {
 }
 
 // compact folds on its own goroutine: the summary is the slowest thing here, and the screen runs on
-func (m *model) compact() tea.Cmd {
+func (m *model) compact(focus string) tea.Cmd {
 	turnCtx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	m.log.notice("compacting: the model is writing a summary of the older turns")
 	m.begin()
 	m.compacting = true
 	go func() {
-		m.hub.post(compactDoneMsg{freed: m.agent.CompactAll(turnCtx)})
+		m.hub.post(compactDoneMsg{freed: m.agent.CompactAll(turnCtx, focus)})
 	}()
 	return m.spin.Tick
 }

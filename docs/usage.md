@@ -15,7 +15,7 @@ about the date or the git state travels on the newest ask, so the server's promp
 | `/help` | the commands, narrowed by typing |
 | `/usage` | what the conversation has cost the server |
 | `/ctx` | how full the window is, and what the server is caching |
-| `/compact` | fold everything older than the newest call into a summary the model writes, whatever its size. The fold the run does by itself is more careful: it keeps the newest two calls and a fifth of the window, and only when the conversation is out of room |
+| `/compact` | fold everything older than the newest call into a summary the model writes, whatever its size; words after it say what the summary must keep, and go under the sections it is written in. The fold the run does by itself is more careful: it keeps the newest two calls and a fifth of the window, and only when the conversation is out of room |
 | `/sessions` | the conversations saved for this project; pick one and this run continues it |
 | `/model [id]` | list this server's models, or switch to one |
 | `/think [level]` | how deeply the model thinks, sent as `reasoning_effort`; the token cap is `thinking_budget` |
