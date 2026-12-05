@@ -156,9 +156,6 @@ func (a *Agent) compactCut(everything bool) (start, task int) {
 		keep = compactKeep
 	}
 	start = blocks[len(blocks)-keep]
-	if first := blocks[0]; first < 2 {
-		return 0, 0
-	}
 	// the room asked for is a rule for the run's own fold: a person's fold takes everything older
 	if budget := a.opts.KeepRecentTokens; !everything && budget > 0 {
 		rate := max(a.meter.bytesPerTok, minBytesPerTok)
@@ -197,15 +194,17 @@ func (a *Agent) summarise(ctx context.Context, start int) (string, error) {
 	}
 	messages := append(append([]llm.Message{}, prefix...), llm.Message{Role: "user", Content: compactPrompt})
 	var why error
-	// asked first as a normal request so the cached prefix matches, then with tools refused
-	for _, choice := range []string{"auto", "none"} {
+	// a template takes the switch or the effort word, never both: the turns' word first for the cache, then off
+	for ask, choice := range []string{"auto", "none"} {
+		effort, kwargs := a.effort(a.ThinkingLevel()), map[string]any(nil)
+		if ask > 0 || effort == "" {
+			effort, kwargs = "", map[string]any{"enable_thinking": false}
+		}
 		turn, err := a.client.ChatStream(ctx, llm.ChatRequest{
 			Model: a.model, Messages: messages, Tools: a.specs(), ToolChoice: choice,
 			MaxTokens: a.compactRoom(), Sampling: a.opts.NoThink,
-			// a summary needs no thinking phase, and its sampling comes from the model's own card
-			ChatTemplateKwargs: map[string]any{"enable_thinking": false},
-			// the turns' own word, since a template may write it into the prompt the cache matches on
-			ReasoningEffort: a.effort(a.ThinkingLevel()),
+			ReasoningEffort:    effort,
+			ChatTemplateKwargs: kwargs,
 		}, nil)
 		if err != nil {
 			return "", err

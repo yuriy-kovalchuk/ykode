@@ -19,6 +19,17 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 - **A reply that ends after its thinking is asked to carry on, not sent again unchanged.** The same
   request tended to stall the same way every time; the retry now carries a short note asking for the call
   or the answer the thinking settled on. A resumed session shows that note as a notice, not as an ask.
+- **A fold no longer asks a template for two things it refuses together.** The summary request carried
+  `enable_thinking: false` *and* the session's `reasoning_effort`, and a chat template that reads both
+  answers `Conflicting thinking settings` with a 500 — so the fold could not run at all on a server whose
+  template checks. The switch now travels only when thinking is off, as it does on every other request;
+  the first ask keeps the session's own effort word so the prompt cache still covers the prefix, and the
+  second ask, after a summary that came back empty, turns thinking off outright.
+- **A resumed conversation folds again.** Once the recap a fold wrote had been trimmed away, a resume
+  could read back a conversation beginning with a tool call, and the fold refused every one of them —
+  automatic and `/compact` alike — saying "too little older work to fold" for the rest of the session.
+  The refusal looked at the conversation's first message instead of at whether anything older was left
+  to fold, which is what the fold itself checks.
 - **Thinking runs deeper by default, and no ask has a round-trip limit.** `thinking_level` starts at
   `high` instead of `medium`, and `max_turns` starts at 0 — no limit — instead of 100. An ask now runs
   until the model answers; set `max_turns` to a count when you want a runaway stopped.

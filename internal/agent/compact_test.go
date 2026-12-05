@@ -485,6 +485,113 @@ func TestAFoldAskedForFoldsASingleCallConversation(t *testing.T) {
 	}
 }
 
+// a resumed conversation can begin with a call, once the recap a fold wrote was trimmed away; it still folds
+func TestAFoldOfAResumedConversationThatBeginsWithACall(t *testing.T) {
+	stub := &stubServer{scripts: []string{
+		sse("", "## Goal\nwhat the two files hold\n## Next steps\none\n", "", nil, "stop"),
+	}}
+	sink := &captureSink{}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, KeepRecentTokens: KeepRecentTokens(20000)}, sink, t.TempDir())
+	defer done()
+	call := func(id string) llm.ToolCall {
+		return llm.ToolCall{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a.go"}`)}}
+	}
+	// what a resume of a trimmed log reads back: no ask in front of the first call
+	a.Resume([]llm.Message{
+		{Role: "assistant", ToolCalls: []llm.ToolCall{call("c1")}},
+		{Role: "tool", ToolCallID: "c1", CallID: "c1", Name: "read_file",
+			Content: strings.Repeat("a line of the file that was read\n", 150)},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{call("c2")}},
+		{Role: "tool", ToolCallID: "c2", CallID: "c2", Name: "read_file", Content: "the second file"},
+	})
+
+	freed := a.CompactAll(context.Background())
+	if freed <= 0 {
+		var said []string
+		for _, ev := range sink.events {
+			if ev.Kind == Notice {
+				said = append(said, ev.Text)
+			}
+		}
+		t.Errorf("a fold asked for of a resumed conversation freed %d tokens, and said %q", freed, said)
+	}
+	if len(a.history) != 4 {
+		t.Errorf("the conversation is %d messages after the fold, want the system prompt, the recap and the newest call with its result",
+			len(a.history))
+	}
+	if !strings.Contains(a.history[1].Content, FoldMark) {
+		t.Errorf("what replaced the older turns is not the recap: %q", oneLine(a.history[1].Content, 120))
+	}
+}
+
+// a template takes the switch or the effort word, never both: the fold asks with the turns' word alone
+func TestTheFoldAsksWithOneSwitchForThinkingOff(t *testing.T) {
+	stub := &stubServer{scripts: []string{
+		sse("", "## Goal\nread the file\n", "", nil, "stop"),
+	}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, ThinkingLevel: "high"}, &captureSink{}, t.TempDir())
+	defer done()
+	folded(t, a)
+
+	ask := stub.lastRequest(t)
+	if ask["reasoning_effort"] != "high" {
+		t.Errorf("the fold asked with %v, want the turns' own word", ask["reasoning_effort"])
+	}
+	if thinkingOff(ask) {
+		t.Errorf("the fold asked with enable_thinking=false beside reasoning_effort %v: a template refuses the pair",
+			ask["reasoning_effort"])
+	}
+}
+
+// the second ask turns thinking off outright, which costs the cache and buys the room back
+func TestTheFoldTurnsThinkingOffWhenTheFirstSummaryIsNothing(t *testing.T) {
+	stub := &stubServer{scripts: []string{
+		sse("", "", "", nil, "stop"),
+		sse("", "## Goal\nread the file\n", "", nil, "stop"),
+	}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, ThinkingLevel: "high"}, &captureSink{}, t.TempDir())
+	defer done()
+	folded(t, a)
+
+	if len(stub.requests) != 2 {
+		t.Fatalf("the fold was asked %d times, want the summary asked for twice", len(stub.requests))
+	}
+	ask := stub.lastRequest(t)
+	if !thinkingOff(ask) {
+		t.Errorf("the second ask did not turn thinking off: %v", ask["chat_template_kwargs"])
+	}
+	if ask["reasoning_effort"] != nil {
+		t.Errorf("the second ask sent %v beside the switch", ask["reasoning_effort"])
+	}
+}
+
+// folded runs one fold of a conversation whose older part is worth more than a recap
+func folded(t *testing.T, a *Agent) {
+	t.Helper()
+	call := func(id string) llm.ToolCall {
+		return llm.ToolCall{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a.go"}`)}}
+	}
+	result := func(id, content string) llm.Message {
+		return llm.Message{Role: "tool", ToolCallID: id, CallID: id, Name: "read_file", Content: content}
+	}
+	a.add(llm.Message{Role: "user", Content: "read it"})
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c1")}})
+	a.add(result("c1", strings.Repeat("a line of the file that was read\n", 40)))
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c2")}})
+	a.add(result("c2", "the second file"))
+	if freed := a.CompactAll(context.Background()); freed <= 0 {
+		t.Fatalf("a fold asked for freed %d tokens", freed)
+	}
+}
+
+// thinkingOff says whether a request asked for no thinking through the switch
+func thinkingOff(request map[string]any) bool {
+	kwargs, ok := request["chat_template_kwargs"].(map[string]any)
+	return ok && kwargs["enable_thinking"] == false
+}
+
 // a fold belongs to the saved conversation too: a resume starts from the recap, not the turns
 func TestAFoldReachesTheSavedConversation(t *testing.T) {
 	dir := t.TempDir()
