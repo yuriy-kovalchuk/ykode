@@ -22,10 +22,10 @@ const (
 	// firstByteWait bounds the wait for a server to start answering, which a rewritten prompt makes longer
 	firstByteWait = 10 * time.Minute
 
+	// maxResponseBytes is what one answer may cost, a body whole or a single stream line holding a whole message
 	maxResponseBytes  = 8 << 20 // refuse a runaway server
 	maxErrorBodyBytes = 2048    // how much of an error body to keep: radiance names the words it takes at the end
 	maxErrorQuote     = 512     // how much of it an error message quotes
-	maxLineBytes      = 1 << 20 // one SSE line can hold a whole message
 )
 
 // Client is a stateless caller of one server.
