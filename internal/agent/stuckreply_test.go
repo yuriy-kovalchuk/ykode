@@ -96,8 +96,8 @@ func TestAnEmptyReplyEndsTheAsk(t *testing.T) {
 	}
 }
 
-// a reply that ends after its thinking is not kept: the same request goes again and gets the answer
-func TestAReplyThatOnlyThoughtIsAskedAgainAndNotKept(t *testing.T) {
+// a reply that ends after its thinking is not kept: the request goes again with a note to carry on
+func TestAReplyThatOnlyThoughtIsAskedToCarryOnAndNotKept(t *testing.T) {
 	stub := &stubServer{scripts: []string{
 		sse("Let me grep the lines.", "", "", nil, "stop"),
 		sse("", "done", "", nil, "stop"),
@@ -110,12 +110,15 @@ func TestAReplyThatOnlyThoughtIsAskedAgainAndNotKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(stub.requests); n != 2 || !sink.noticed("stopped after thinking") {
-		t.Fatalf("%d requests, want the thinking-only reply followed by the same request again", n)
+		t.Fatalf("%d requests, want the thinking-only reply followed by the request again", n)
 	}
 	first, _ := json.Marshal(stub.requests[0]["messages"])
 	second, _ := json.Marshal(stub.requests[1]["messages"])
-	if string(first) != string(second) {
-		t.Errorf("the request sent again differs from the one that stalled:\n%s\n%s", first, second)
+	if prefix := strings.TrimSuffix(string(first), "]"); !strings.HasPrefix(string(second), prefix) {
+		t.Errorf("the request sent again does not start with the one that stalled:\n%s\n%s", first, second)
+	}
+	if !strings.Contains(string(second), "Carry on") || strings.Contains(string(first), "Carry on") {
+		t.Errorf("only the request after the stall should carry the note to carry on:\n%s", second)
 	}
 	for _, m := range a.history {
 		if strings.Contains(m.Reasoning, "Let me grep") {
@@ -164,6 +167,15 @@ func TestAReplyThatKeepsOnlyThinkingEndsTheAsk(t *testing.T) {
 	}
 	if n := len(stub.requests); n != 1+thinkingRetries || !sink.noticed("returned no text") {
 		t.Fatalf("%d requests, want %d tries and then the ask ended", n, 1+thinkingRetries)
+	}
+	notes := 0
+	for _, m := range a.history {
+		if m.Role == "user" && strings.HasPrefix(m.Content, StallMark) {
+			notes++
+		}
+	}
+	if notes != 1 {
+		t.Errorf("%d notes to carry on in the history, want one for one stall", notes)
 	}
 	last := a.history[len(a.history)-1]
 	if last.Role != "assistant" || last.Reasoning != "" || !strings.Contains(last.Content, "stopped after its thinking") {

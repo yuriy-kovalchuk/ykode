@@ -154,7 +154,7 @@ func TestCompactStopsWhenTheCallerCancels(t *testing.T) {
 		return sse("", "", "read_file", []string{`{"path":"` + name + `"}`}, "tool_calls")
 	}
 	stub := &stubServer{scripts: []string{read(0), read(1), read(2), sse("", "all read", "", nil, "stop")}}
-	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{decision: Allow}, dir)
+	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{}, dir)
 	defer done()
 	if err := a.Ask(context.Background(), "read them"); err != nil {
 		t.Fatal(err)

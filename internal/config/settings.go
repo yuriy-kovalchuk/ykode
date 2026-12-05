@@ -29,7 +29,6 @@ type fileSettings struct {
 	ThinkingLevel *string `yaml:"thinking_level,omitempty"`
 	ThinkingCap   *int    `yaml:"thinking_budget,omitempty"`
 	Theme         *string `yaml:"theme,omitempty"`
-	AssumeYes     *bool   `yaml:"assume_yes,omitempty"`
 	SaveCache     *bool   `yaml:"save_server_cache,omitempty"`
 	StreamIdle    *int    `yaml:"stream_idle_sec,omitempty"`
 	Context       struct {
@@ -42,9 +41,6 @@ type fileSettings struct {
 		KeepCommandLogs *string  `yaml:"keep_command_logs,omitempty"`
 		Disabled        []string `yaml:"disabled,omitempty"`
 	} `yaml:"tools,omitempty"`
-	Permissions struct {
-		Allow []string `yaml:"allow,omitempty"`
-	} `yaml:"permissions,omitempty"`
 	Models map[string]struct {
 		Thinking *llm.Sampling `yaml:"thinking,omitempty"`
 		NoThink  *llm.Sampling `yaml:"no_think,omitempty"`
@@ -196,9 +192,7 @@ func stripUnsafe(s *fileSettings) (names, shown []string) {
 	}
 	drop("base_url", s.BaseURL != nil, s.BaseURL, func() { s.BaseURL = nil })
 	drop("model", s.Model != nil, s.Model, func() { s.Model = nil })
-	drop("assume_yes", s.AssumeYes != nil, s.AssumeYes, func() { s.AssumeYes = nil })
 	drop("keep_sessions", s.KeepSessions != nil, s.KeepSessions, func() { s.KeepSessions = nil }) // every project's conversations share one folder
-	drop("permissions.allow", s.Permissions.Allow != nil, s.Permissions.Allow, func() { s.Permissions.Allow = nil })
 	drop("tools.command_log_dir", s.Tools.CommandLogDir != nil, s.Tools.CommandLogDir, func() { s.Tools.CommandLogDir = nil })
 	drop("tools.keep_command_logs", s.Tools.KeepCommandLogs != nil, s.Tools.KeepCommandLogs, func() { s.Tools.KeepCommandLogs = nil })
 	return names, shown
@@ -245,9 +239,6 @@ func (c *Config) applySettings(s fileSettings, path string) error {
 	pick(s.ThinkingLevel, &c.ThinkingLevel)
 	pick(s.ThinkingCap, &c.ThinkingBudget)
 	pick(s.Theme, &c.Theme)
-	if s.AssumeYes != nil {
-		c.AssumeYes = *s.AssumeYes
-	}
 	if s.SaveCache != nil {
 		c.SaveServerCache = *s.SaveCache
 	}
@@ -259,9 +250,6 @@ func (c *Config) applySettings(s fileSettings, path string) error {
 		countOf(path, "exec_timeout_sec", s.Tools.ExecTimeoutSec, time.Second, &c.ExecTimeout),
 	); err != nil {
 		return err
-	}
-	if len(s.Permissions.Allow) > 0 {
-		c.Allow = append(c.Allow, s.Permissions.Allow...)
 	}
 	// a project can only take tools away, never give one back, so the lists add up
 	c.DisabledTools = append(c.DisabledTools, s.Tools.Disabled...)

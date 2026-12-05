@@ -14,7 +14,15 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	shown := strings.TrimSpace(m.input.Value())
 
 	if shown == "" {
-		return m, nil
+		if m.running && len(m.agent.Waiting()) > 0 && !m.agent.SendNow() {
+			busy := "a tool is running"
+			if m.compacting {
+				busy = "the summary is being written" // a fold cannot be cut short: the turns it replaces are gone
+			}
+			m.log.notice(busy + ": what you typed goes as soon as it finishes")
+			m.refresh()
+		}
+		return m, nil // enter on an empty box sends what waits now, stopping the reply in flight
 	}
 	m.input.Reset()
 	// history keeps the tokens, which still stand for their pastes when an old ask is sent again
@@ -133,6 +141,14 @@ func (m *model) startShown(shown, prompt string) tea.Cmd {
 	return m.spin.Tick
 }
 
+// startWaiting starts the oldest ask typed while the screen was busy, as an ordinary prompt
+func (m *model) startWaiting() tea.Cmd {
+	if ask, ok := m.agent.NextWaiting(); ok {
+		return m.start(ask)
+	}
+	return nil
+}
+
 // begin marks the screen busy and starts the clock the status line counts.
 func (m *model) begin() {
 	m.running, m.started, m.took = true, time.Now(), 0
@@ -147,6 +163,7 @@ func (m *model) compact() tea.Cmd {
 	m.cancel = cancel
 	m.log.notice("compacting: the model is writing a summary of the older turns")
 	m.begin()
+	m.compacting = true
 	go func() {
 		m.hub.post(compactDoneMsg{freed: m.agent.Compact(turnCtx)})
 	}()

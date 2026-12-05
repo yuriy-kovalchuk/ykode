@@ -3,8 +3,14 @@ package agent
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 )
 
 // steerSink adds an ask at the event it waits for, the mid-turn moment a front end types at
@@ -16,12 +22,12 @@ type steerSink struct {
 	gave  bool
 }
 
-func (s *steerSink) Emit(ev Event) Decision {
+func (s *steerSink) Emit(ev Event) {
 	if !s.gave && ev.Kind == s.wait {
 		s.gave = true
 		s.agent.Steer(s.ask)
 	}
-	return s.captureSink.Emit(ev)
+	s.captureSink.Emit(ev)
 }
 
 // what was typed mid-turn reaches the model at the next round-trip, interrupting nothing running
@@ -123,4 +129,57 @@ func hasVoice(messages []any, role, text string) bool {
 		}
 	}
 	return false
+}
+
+// an ask sent now stops the reply in flight: the request goes again at once with the ask, the half reply gone
+func TestAnAskSentNowStopsTheReplyAndGoesAtOnce(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	asked := make(chan struct{}, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(raw))
+		first := len(bodies) == 1
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		if first {
+			fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"half a rep\"}}]}\n\n")
+			w.(http.Flusher).Flush()
+			asked <- struct{}{}
+			<-r.Context().Done() // a local server stops generating when the client goes
+			return
+		}
+		fmt.Fprint(w, sse("", "using tabs", "", nil, "stop"))
+	}))
+	defer server.Close()
+
+	a := New(llm.NewClient(server.URL+"/v1"), nil, "test-model", Options{}, &captureSink{})
+	if a.SendNow() {
+		t.Error("SendNow stopped something with nothing waiting and nothing running")
+	}
+	done := make(chan error, 1)
+	go func() { done <- a.Ask(context.Background(), "format the file") }()
+	<-asked
+	a.Steer("use tabs, not spaces")
+	if !a.SendNow() {
+		t.Fatal("SendNow did not stop the reply in flight")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 2 || !strings.Contains(bodies[1], "use tabs, not spaces") {
+		t.Fatalf("%d requests; the ask did not go in the second", len(bodies))
+	}
+	for _, m := range a.history {
+		if strings.Contains(m.Content, "half a rep") || strings.Contains(m.Content, "cancelled") {
+			t.Errorf("the stopped reply left %q in the history", m.Content)
+		}
+	}
+	if last := a.history[len(a.history)-1]; last.Content != "using tabs" {
+		t.Errorf("the ask ended on %q, want the answer to the request sent again", last.Content)
+	}
 }

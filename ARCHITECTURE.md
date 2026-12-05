@@ -421,46 +421,26 @@ Two boundaries, on purpose different from each other:
 
 ```mermaid
 flowchart TD
-  ARG["a tool's arguments"] --> T["tool.Targets(args)<br/>each path resolved"]
+  ARG["a tool's arguments"] --> T["scope.open resolves the path"]
   T --> Q{"inside --root?"}
-  Q -->|"yes, all"| RUN["runs, subject to the confirmation rule"]
-  Q -->|"any outside"| ASK["always asked, even under --yes,<br/>and never remembered"]
-  ASK -->|allowed| RUNOUT["runs with those paths handed to the tool<br/>as approvals (tools.WithApprovals)"]
-  ASK -->|refused| ERR["error: the user refused this tool call"]
-  X["exec_command"] -.->|"deliberately outside the file boundary"| ENV["environment scrubbed to<br/>PATH, HOME, TERM, LANG"]
+  Q -->|"yes"| RUN["runs"]
+  Q -->|"outside"| ERR["error: outside the project root,<br/>the tool refuses it"]
+  X["exec_command"] -.->|"deliberately outside the file boundary"| ENV["environment reduced to<br/>PATH, HOME, TERM, LANG"]
   X -.->|"its own process group"| PG["Setpgid + kill(-pid):<br/>a cancelled command takes its children"]
 ```
 
 - **Files**: one `*os.Root` (`tools/paths.go`). A model that copies the root from its own environment
-  and drops the leading slash is repaired (`rootWithoutSlash`); anything else outside is reported to
-  the agent as a `Target{Outside: true}` and asked about.
+  and drops the leading slash is repaired (`rootWithoutSlash`); anything else outside is refused, and
+  the model reads why in the tool's result.
 - **Commands**: not confined. They run with your permissions, so their *environment* is reduced to
-  four variables to keep secrets out of a model-run command, and they get their own process group so
-  a timeout or an esc kills the whole tree (`exec.go: Setpgid`, `kill(-pid)`).
+  four variables — no token in ykode's environment reaches them, though `HOME` travels, so whatever
+  sits under it is readable — and they get their own process group so a timeout or an esc kills the
+  whole tree (`exec.go: Setpgid`, `kill(-pid)`).
 - **A cut output is not lost**: `newOutWindow` keeps the head and tail the model sees and writes the
   whole thing to a spill directory whose path is named in the result.
 
-### The confirmation decision
-
-```mermaid
-flowchart TD
-  C["a call about to run"] --> O{"any path outside the root?"}
-  O -->|"yes: asked even under assume_yes"| ASK["emit Confirm: the front end decides"]
-  O -->|no| N{"tool.NeedsConfirm()<br/>and not assume_yes?"}
-  N -->|no| GO["run it"]
-  N -->|yes| A1{"already allowed?<br/>an 'always' from this run,<br/>or permissions.allow"}
-  A1 -->|yes| GO
-  A1 -->|no| ASK
-  ASK -->|"Refuse: n, esc, enter"| STOP["error: the user refused this tool call"]
-  ASK -->|Allow| GO
-  ASK -->|AllowAlways| MAYBE{"nothing outside the root?"}
-  MAYBE -->|yes| MEM["remembered for this run"] --> GO
-  MAYBE -->|no| GO
-```
-
-`permissions.allow` entries name a tool (`exec_command`) or a narrower prefix (`exec:go test`, or one
-file). They come from settings and from an `always` verdict in the run; a path outside the root is
-never remembered, because remembering it would make the next outside write free.
+Nothing asks before a tool runs. The file boundary is an accident guard, not a security one:
+`exec_command` reaches the same disk by another road, so a real boundary is a container.
 
 ---
 
@@ -591,7 +571,7 @@ A new setting is one row in `config/catalogue.go` — its `key`, `label`, `group
 `/settings` screen, the loader's strictness and the "restart to apply" column all read that table, so
 there is never a second list to drift. A project's file is only trusted as far as the run is told:
 until you accept it, `stripUnsafe` (`config/settings.go`) holds back what could redirect or loosen the
-run — `base_url`, `model`, `assume_yes`, `keep_sessions`, `permissions.allow` and the command-log
+run — `base_url`, `model`, `keep_sessions` and the command-log
 keys — and `cli.ReportHeld` says what it wanted and asks. Trust is the file's hash, so any edit to it
 is asked about again (`config/trust.go`).
 
@@ -599,8 +579,8 @@ is asked about again (`config/trust.go`).
 
 ## 13. The two front ends
 
-Both front ends are event consumers. `agent.Sink` is the whole interface between them, and a
-confirmation is an event that answers:
+Both front ends are event consumers, and `agent.Sink` is the whole interface between them. One event
+answers back: `Ask`, when the model used `ask_user`:
 
 ```mermaid
 sequenceDiagram
@@ -614,9 +594,6 @@ sequenceDiagram
   G->>H: Emit(Thinking / Answer / ToolDraft)
   H->>M: post as messages, taken at frame pace (30/s)
   M->>V: rows rebuilt, transcript windowed, footer from Stats
-  G->>H: Emit(Confirm) — needs a verdict
-  H->>M: the question goes above the input
-  M-->>G: Allow / AllowAlways / Refuse (n is the default)
   G->>H: Emit(ToolEnd, text)
   G->>H: Ask(...) when the model used ask_user
   H->>M: the box under the bar collects the words

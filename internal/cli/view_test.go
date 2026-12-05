@@ -2,10 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 	"strings"
 	"testing"
-
-	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 )
 
 func TestThinkingAndAnswerGoToDifferentStreams(t *testing.T) {
@@ -89,18 +88,5 @@ func TestToolEventsLandInTheLog(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("answer stream = %q, want tool noise kept out of it", out.String())
-	}
-}
-
-// a run with no screen has nobody at the keyboard, so the tool is refused and the way through is named
-func TestNobodyToAskMeansRefusal(t *testing.T) {
-	var out, log bytes.Buffer
-	v := NewView(&out, &log)
-
-	if got := v.Emit(agent.Event{Kind: agent.Confirm, Tool: "exec_command"}); got != agent.Refuse {
-		t.Fatalf("decision = %v, want refusal when no one can answer", got)
-	}
-	if !strings.Contains(log.String(), "exec_command needs a yes: run with --yes") {
-		t.Errorf("log = %q, want the refusal to name --yes", log.String())
 	}
 }

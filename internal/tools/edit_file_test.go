@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +65,18 @@ func TestEditRejectsAmbiguousAndOverlappingEdits(t *testing.T) {
 		{"old_text":"p\ndup","new_text":"b"}]}`)); err == nil ||
 		!strings.Contains(err.Error(), "overlap") {
 		t.Fatalf("overlap error = %v", err)
+	}
+}
+
+// an overlap is named by the numbers the model sent, not by where the edits fall in the file
+func TestAnOverlapIsNamedByTheEditsTheModelSent(t *testing.T) {
+	tool, _ := editToolFixture(t, "alpha\nbeta\ngamma\n")
+	_, err := tool.Run(context.Background(), json.RawMessage(`{"path":"target.txt","edits":[
+		{"old_text":"gamma","new_text":"G"},
+		{"old_text":"alpha","new_text":"ALPHA"},
+		{"old_text":"beta\ngamma","new_text":"B"}]}`))
+	if err == nil || !strings.Contains(err.Error(), "edits 3 and 1 overlap") {
+		t.Fatalf("overlap error = %v, want it to name the model's edits 3 and 1", err)
 	}
 }
 
@@ -132,33 +143,14 @@ func TestEditRejectsIdenticalText(t *testing.T) {
 	}
 }
 
-func TestEditOutsideRootStillNeedsApproval(t *testing.T) {
-	dir := t.TempDir()
-	parent := filepath.Dir(dir)
-	if err := os.WriteFile(filepath.Join(parent, "outside.txt"), []byte("one\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+// a file tool never leaves the project root, and says so rather than asking
+func TestEditRefusesAPathOutsideTheRoot(t *testing.T) {
+	root, dir := treeFixture(t, map[string]string{"target.txt": "one\n"})
 	tool := NewEditFile(root, dir)
 
-	if _, err := tool.Run(context.Background(), json.RawMessage(`{"path":"../outside.txt","edits":[{"old_text":"one","new_text":"two"}]}`)); err == nil ||
-		!strings.Contains(err.Error(), "was not approved") {
-		t.Fatalf("error = %v, want the approval refusal", err)
-	}
-	ctx := WithApprovals(context.Background(), []string{filepath.Join(parent, "outside.txt")})
-	if _, err := tool.Run(ctx, json.RawMessage(`{"path":"../outside.txt","edits":[{"old_text":"one","new_text":"two"}]}`)); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(parent, "outside.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fmt.Sprintf("%q", data) != `"two\n"` {
-		t.Errorf("outside file = %q, want two", data)
+	_, err := tool.Run(context.Background(), json.RawMessage(`{"path":"../outside.txt","edits":[{"old_text":"one","new_text":"two"}]}`))
+	if err == nil || !strings.Contains(err.Error(), "outside the project root") {
+		t.Fatalf("error = %v, want it to say the path is outside the root", err)
 	}
 }
 

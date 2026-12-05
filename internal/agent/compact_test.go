@@ -77,7 +77,7 @@ func TestCompactReplacesOlderTurnsWithTheModelSummary(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", "Goal: rename the helper. Files: file0.go. Decisions: none. Next: run the tests", "", nil, "stop"),
 	}}
-	sink := &captureSink{decision: Allow}
+	sink := &captureSink{}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, sink, dir)
 	defer done()
 
@@ -124,7 +124,7 @@ func TestAFailedSummariserChangesNothing(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", "", "", nil, "stop"), // the summariser answers with nothing
 	}}
-	sink := &captureSink{decision: Allow}
+	sink := &captureSink{}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, sink, dir)
 	defer done()
 
@@ -163,7 +163,7 @@ func TestARunOutOfRoomFoldsTheOlderTurnsIntoASummary(t *testing.T) {
 		sse("", "Goal: read them all. Files: file0-3. Decisions: none. Next: answer", "", nil, "stop"),
 		sse("", "done", "", nil, "stop"),
 	}}
-	sink := &captureSink{decision: Allow}
+	sink := &captureSink{}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 8, MaxTokens: 64}, sink, dir)
 	defer done()
 	a.opts.CtxSize = a.estimateTokens() + foldRoom
@@ -201,7 +201,7 @@ func TestCompactionKeepsTheWordingOfTheCurrentTask(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", "Goal: rename a helper. Files: three. Decisions: none. Next: edit", "", nil, "stop"),
 	}}
-	sink := &captureSink{decision: Allow}
+	sink := &captureSink{}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, sink, dir)
 	defer done()
 
@@ -237,7 +237,7 @@ func TestCompactionKeepsTheTaskNotANoteYkodeAddedAfterIt(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", "Goal: rename a helper. Files: three. Decisions: none. Next: edit", "", nil, "stop"),
 	}}
-	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{decision: Allow}, dir)
+	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, &captureSink{}, dir)
 	defer done()
 	if err := a.Ask(context.Background(), ask); err != nil {
 		t.Fatal(err)
@@ -337,7 +337,7 @@ func TestCompactionRepublishesWhatTheConversationCosts(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", "Goal: read them. Files: three. Decisions: none. Next: answer", "", nil, "stop"),
 	}}
-	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 128, CtxSize: 20000}, &captureSink{decision: Allow}, dir)
+	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 128, CtxSize: 20000}, &captureSink{}, dir)
 	defer done()
 	if err := a.Ask(context.Background(), "read them all"); err != nil {
 		t.Fatal(err)
@@ -370,7 +370,7 @@ func TestTheRecapReachesTheScreen(t *testing.T) {
 		sse("", "all read", "", nil, "stop"),
 		sse("", recap, "", nil, "stop"),
 	}}
-	sink := &captureSink{decision: Allow}
+	sink := &captureSink{}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000}, sink, dir)
 	defer done()
 
@@ -399,7 +399,7 @@ func TestAFoldThatWasNotNeededSaysSo(t *testing.T) {
 		sse("", "", "read_file", []string{`{"path":"` + name + `"}`}, "tool_calls"),
 		sse("", "read it", "", nil, "stop"),
 	}}
-	sink := &captureSink{decision: Allow}
+	sink := &captureSink{}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 4, MaxTokens: 128, CtxSize: 20000}, sink, dir)
 	defer done()
 
@@ -433,7 +433,7 @@ func TestAFoldReachesTheSavedConversation(t *testing.T) {
 		sse("", "Goal: read the files. Files: file0.go. Decisions: none. Next: stop", "", nil, "stop"),
 	}}
 	saved := session.New(dir, "s20260101-120000", dir)
-	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000, Session: saved}, &captureSink{decision: Allow}, dir)
+	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000, Session: saved}, &captureSink{}, dir)
 	defer done()
 
 	if err := a.Ask(context.Background(), "read them all"); err != nil {
@@ -719,7 +719,7 @@ func TestTheFoldAsksWithTheTurnsOwnEffortWord(t *testing.T) {
 		sse("", "Goal: read them. Files: file0.txt. Decisions: none. Next: nothing", "", nil, "stop"),
 	}}
 	a, done := newAgentIn(t, stub, Options{MaxTurns: 6, MaxTokens: 64, CtxSize: 40000, ThinkingLevel: "xhigh"},
-		&captureSink{decision: Allow}, dir)
+		&captureSink{}, dir)
 	defer done()
 	if err := a.Ask(context.Background(), "read them all"); err != nil {
 		t.Fatal(err)

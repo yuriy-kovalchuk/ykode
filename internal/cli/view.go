@@ -47,8 +47,8 @@ func (v *View) tell(text string) {
 	}
 }
 
-// Emit renders one event; only a Confirm event cares about what comes back.
-func (v *View) Emit(ev agent.Event) agent.Decision {
+// Emit renders one event.
+func (v *View) Emit(ev agent.Event) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -70,7 +70,7 @@ func (v *View) Emit(ev agent.Event) agent.Decision {
 			v.answered = false
 		}
 		if ev.Stats.PromptTokens == 0 && ev.Stats.OutputTokens == 0 {
-			return agent.Allow // server gave no timings
+			return // server gave no timings
 		}
 		v.say("  .. in %d (cached %d) / out %d · prefill %.0f tok/s · decode %.0f tok/s · %s\n",
 			ev.Stats.PromptTokens, ev.Stats.CachedTokens, ev.Stats.OutputTokens,
@@ -90,11 +90,7 @@ func (v *View) Emit(ev agent.Event) agent.Decision {
 		}
 	case agent.Notice:
 		v.say("  .. %s\n", ev.Text)
-	case agent.Confirm:
-		v.say("  !! %s needs a yes: run with --yes\n", ev.Tool)
-		return agent.Refuse
 	}
-	return agent.Allow
 }
 
 func (v *View) endThinking() {

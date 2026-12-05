@@ -74,7 +74,6 @@ func TestLoadFlagsOverrideEnv(t *testing.T) {
 		"--max-tokens", "1024",
 		"--ctx", "8192",
 		"--no-think",
-		"--yes",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -91,8 +90,8 @@ func TestLoadFlagsOverrideEnv(t *testing.T) {
 	if cfg.MaxTurns != 3 || cfg.MaxTokens != 1024 || cfg.CtxSize != 8192 {
 		t.Fatalf("counts = %+v", cfg)
 	}
-	if cfg.ThinkingLevel != "off" || !cfg.AssumeYes {
-		t.Fatalf("thinking level = %q, AssumeYes=%v, want --no-think to mean off and yes on", cfg.ThinkingLevel, cfg.AssumeYes)
+	if cfg.ThinkingLevel != "off" {
+		t.Fatalf("thinking level = %q, want --no-think to mean off", cfg.ThinkingLevel)
 	}
 }
 
@@ -299,22 +298,22 @@ func TestTwoRunsInTheSameSecondGetTheirOwnConversation(t *testing.T) {
 func TestEveryFlagReachesItsSetting(t *testing.T) {
 	tempHome(t)
 	cfg, err := Load([]string{"--base-url", "http://h/v1/", "--model", "m", "--max-turns", "3",
-		"--max-tokens", "99", "--ctx", "5000", "--no-think", "--yes",
+		"--max-tokens", "99", "--ctx", "5000", "--no-think",
 		"-p", "task", "--version"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.BaseURL != "http://h/v1" || cfg.Model != "m" || cfg.MaxTurns != 3 ||
-		cfg.MaxTokens != 99 || cfg.CtxSize != 5000 || cfg.ThinkingLevel != "off" || !cfg.AssumeYes ||
+		cfg.MaxTokens != 99 || cfg.CtxSize != 5000 || cfg.ThinkingLevel != "off" ||
 		cfg.Prompt != "task" || !cfg.Version {
 		t.Errorf("flags did not all land: %+v", cfg)
 	}
-	off, err := Load([]string{"--yes=false", "--no-think=false"})
+	off, err := Load([]string{"--no-think=false"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if off.AssumeYes || off.ThinkingLevel == "off" {
-		t.Errorf("a flag given as false switched its setting: yes=%v thinking=%v", off.AssumeYes, off.ThinkingLevel)
+	if off.ThinkingLevel == "off" {
+		t.Errorf("a flag given as false switched its setting: thinking=%v", off.ThinkingLevel)
 	}
 }
 

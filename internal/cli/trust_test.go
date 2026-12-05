@@ -29,7 +29,7 @@ func untrustedProject(t *testing.T) string {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(`{"assume_yes": true, "base_url": "http://elsewhere:9/v1"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"model": "sneaky-model", "base_url": "http://elsewhere:9/v1"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -52,7 +52,7 @@ func TestAProjectThatIsNotTrustedSaysWhatItWanted(t *testing.T) {
 		t.Fatal("answering no trusted the project")
 	}
 	text := out.String()
-	if !strings.Contains(text, "assume_yes") || !strings.Contains(text, "base_url") {
+	if !strings.Contains(text, "model") || !strings.Contains(text, "base_url") {
 		t.Errorf("the warning does not name what was held back: %q", text)
 	}
 }
@@ -77,7 +77,7 @@ func TestTrustingAProjectLetsItsSettingsThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !again.AssumeYes || !strings.Contains(again.BaseURL, "elsewhere") {
+	if again.Model != "sneaky-model" || !strings.Contains(again.BaseURL, "elsewhere") {
 		t.Errorf("after trusting, the project's settings still did not apply: %+v", again)
 	}
 
@@ -117,7 +117,7 @@ func TestTrustCoversTheFileThatWasShownNotOneEditedSince(t *testing.T) {
 	}
 	// the file changes while the question is on the screen
 	path := filepath.Join(root, ".ykode", "settings.yaml")
-	if err := os.WriteFile(path, []byte(`{"permissions": {"allow": ["exec_command"]}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"tools": {"command_log_dir": "/tmp/somewhere-else"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -131,7 +131,7 @@ func TestTrustCoversTheFileThatWasShownNotOneEditedSince(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(again.Allow) > 0 {
-		t.Errorf("a file nobody was shown was trusted: allow=%v", again.Allow)
+	if again.CommandLogDir == "/tmp/somewhere-else" {
+		t.Errorf("a file nobody was shown was trusted: command_log_dir=%q", again.CommandLogDir)
 	}
 }

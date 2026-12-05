@@ -40,12 +40,8 @@ func (*Plan) Name() string { return "plan" }
 func (*Plan) Class() Class { return ClassSays }
 
 func (*Plan) Description() string {
-	return "Keep a checklist for a long task: send every step each call, with its status (pending, active for the one you are on, done, failed). Skip it for work that needs no plan."
+	return "Checklist for a long task: every step, each with its status (pending, active, done, failed). Call it as each step finishes, with your next call, not only at the end."
 }
-
-func (*Plan) NeedsConfirm() bool { return false }
-
-func (*Plan) Targets(json.RawMessage) ([]Target, error) { return nil, nil }
 
 func (*Plan) Schema() json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{

@@ -40,9 +40,8 @@ type Config struct {
 	ThinkingLevel   string // off, minimal, low, medium, high, xhigh, max: how deeply, sent as reasoning_effort
 	ThinkingBudget  int    // tokens the thinking phase may take; 0 leaves it what the reply can spare
 	Theme           string // the palette the screen draws with; auto follows the terminal's background
-	AssumeYes       bool
-	SaveServerCache bool // llama.cpp keeps a conversation's cache on its disk between runs, for --continue
-	ReadLines       int  // read_file window when the model does not ask for one
+	SaveServerCache bool   // llama.cpp keeps a conversation's cache on its disk between runs, for --continue
+	ReadLines       int    // read_file window when the model does not ask for one
 	ExecTimeout     time.Duration
 	StreamIdle      time.Duration // how long a stream may stay silent
 	CommandLogDir   string        // where a cut command's full output is saved
@@ -51,7 +50,6 @@ type Config struct {
 	KeepSessions    time.Duration              // how long a saved conversation survives, and its saved results
 	Prompt          string                     // one task to answer and exit; empty runs the screen
 	TUI             bool                       // full-screen session instead of one task on stdout
-	Allow           []string                   // never ask about these: a tool name, or "exec:go test"
 	DisabledTools   []string                   // tools the model is not offered, decided when a session starts
 	Continue        string                     // resume a saved conversation: "last" or its id
 	SessionDir      string                     // where conversations are saved
@@ -71,7 +69,7 @@ func Load(args []string) (Config, error) {
 	fs := flag.NewFlagSet("ykode", flag.ContinueOnError)
 	fs.Usage = func() {
 		// a help text that cannot be written has nowhere to go and no result to change
-		_, _ = fmt.Fprintln(fs.Output(), "usage: ykode [--base-url URL] [--model ID] [--root DIR] [--max-turns N] [--max-tokens N] [--ctx N] [--thinking LEVEL] [--thinking-budget N] [--no-think] [--yes] [-p TASK] [--continue ID] [--version]")
+		_, _ = fmt.Fprintln(fs.Output(), "usage: ykode [--base-url URL] [--model ID] [--root DIR] [--max-turns N] [--max-tokens N] [--ctx N] [--thinking LEVEL] [--thinking-budget N] [--no-think] [-p TASK] [--continue ID] [--version]")
 		fs.PrintDefaults()
 	}
 	fs.StringVar(&f.BaseURL, "base-url", "", "base URL of an OpenAI-compatible server ($LOCAL_LLM_URL, default "+defaultBaseURL+")")
@@ -83,7 +81,6 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&f.ThinkingLevel, "thinking", "", "how deeply the model thinks: off, minimal, low, medium, high, xhigh, max")
 	fs.IntVar(&f.ThinkingCap, "thinking-budget", 0, "tokens the thinking phase may take; 0 leaves it what the reply can spare (default)")
 	fs.BoolVar(&f.NoThink, "no-think", false, "shorthand for --thinking off")
-	fs.BoolVar(&f.Yes, "yes", false, "skip in-project confirmations (paths outside --root are always asked about)")
 	fs.StringVar(&f.Prompt, "p", "", "answer one task and exit instead of opening a session")
 	fs.StringVar(&f.Continue, "continue", "", "resume a saved conversation: last, or its id (enough of the id to be unique works); /sessions lists them")
 	fs.BoolVar(&f.Version, "version", false, "print the version and exit")

@@ -56,8 +56,6 @@ func (*EditFile) Description() string {
 	return "Replace exact text in a file: edits is a list of {old_text, new_text}. Each old_text is copied from read_file output and occurs once in the file. All edits apply or none."
 }
 
-func (*EditFile) NeedsConfirm() bool { return true }
-
 func (*EditFile) Schema() json.RawMessage {
 	return json.RawMessage(`{
 	  "type": "object",
@@ -75,14 +73,6 @@ func (*EditFile) Schema() json.RawMessage {
 	  },
 	  "required": ["path"]
 	}`)
-}
-
-func (t *EditFile) Targets(args json.RawMessage) ([]Target, error) {
-	var in editInput
-	if err := decodeArgs(args, &in); err != nil {
-		return nil, err
-	}
-	return []Target{resolveTarget(in.Path, t.dir)}, nil
 }
 
 func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error) {
@@ -114,6 +104,7 @@ func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error
 		start, end int
 		text       string
 		fuzzy      bool
+		number     int // the edit's number as the model sent it, so an error names the pair it means
 	}
 	var planned []replacement
 	var fuzzyUsed int
@@ -140,14 +131,16 @@ func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error
 		}
 		if fuzzy {
 			fuzzyUsed++
+			start, newText = fitIndent(current, start, end, old, newText) // or the file's own indent stays in front
 		}
-		planned = append(planned, replacement{start: start, end: end, text: newText, fuzzy: fuzzy})
+		planned = append(planned, replacement{start: start, end: end, text: newText, fuzzy: fuzzy, number: i + 1})
 	}
 	// all pairs matched: check they do not overlap, then apply back to front so offsets stay valid
 	slices.SortFunc(planned, func(a, b replacement) int { return a.start - b.start })
 	for i := 1; i < len(planned); i++ {
 		if planned[i].start < planned[i-1].end {
-			return "", fmt.Errorf("edit_file %q: edits %d and %d overlap; merge them into one edit", in.Path, i, i+1)
+			return "", fmt.Errorf("edit_file %q: edits %d and %d overlap; merge them into one edit",
+				in.Path, planned[i-1].number, planned[i].number)
 		}
 	}
 	updated := current
@@ -160,7 +153,7 @@ func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error
 	}
 	note := ""
 	if fuzzyUsed > 0 {
-		note = fmt.Sprintf("; %d matched ignoring extra whitespace, so re-read the file to check the indentation", fuzzyUsed)
+		note = fmt.Sprintf("; %d matched ignoring extra whitespace and took the file's indentation, so re-read the file to check it", fuzzyUsed)
 	}
 	result := fmt.Sprintf("edited %s (%d -> %d bytes, %d replacement%s%s)",
 		h.shown(), len(current), len(updated), len(planned), plural(len(planned)), note)

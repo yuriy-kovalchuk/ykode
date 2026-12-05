@@ -15,7 +15,7 @@ func TestASaveIntoADeclinedProjectFileDoesNotAcceptTheKeysHeldBack(t *testing.T)
 	if err := os.MkdirAll(filepath.Join(root, ".ykode"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cloned := "base_url: http://somewhere.else/v1\nassume_yes: true\nmax_turns: 5\n"
+	cloned := "base_url: http://somewhere.else/v1\nmodel: cloned-model\nmax_turns: 5\n"
 	if err := os.WriteFile(LocalSettings(root), []byte(cloned), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -39,13 +39,13 @@ func TestASaveIntoADeclinedProjectFileDoesNotAcceptTheKeysHeldBack(t *testing.T)
 		t.Fatal(err)
 	}
 	if len(again.HeldKeys) != 2 {
-		t.Errorf("a save accepted a file the user had declined: held %v, want base_url and assume_yes still held", again.HeldKeys)
+		t.Errorf("a save accepted a file the user had declined: held %v, want base_url and model still held", again.HeldKeys)
 	}
 	if again.BaseURL == "http://somewhere.else/v1" {
 		t.Error("the cloned project's server took effect with nothing ever accepted")
 	}
-	if again.AssumeYes {
-		t.Error("the cloned project's assume_yes took effect with nothing ever accepted")
+	if again.Model == "cloned-model" {
+		t.Error("the cloned project's model took effect with nothing ever accepted")
 	}
 	if again.MaxTurns != 9 {
 		t.Errorf("the key that was changed did not take: max_turns %d", again.MaxTurns)
@@ -78,15 +78,15 @@ func TestAcceptingAProjectFileIsWhatLetsItsKeysTake(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, ".ykode"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(LocalSettings(root), []byte("assume_yes: true\n"), 0o600); err != nil {
+	if err := os.WriteFile(LocalSettings(root), []byte("model: project-model\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	before, err := Load([]string{"--root", root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if before.AssumeYes || len(before.HeldKeys) == 0 {
-		t.Fatalf("held %v assume_yes %v, want held back until accepted", before.HeldKeys, before.AssumeYes)
+	if before.Model == "project-model" || len(before.HeldKeys) == 0 {
+		t.Fatalf("held %v model %q, want held back until accepted", before.HeldKeys, before.Model)
 	}
 	if err := TrustProject(root, before.ProjectHash); err != nil {
 		t.Fatal(err)
@@ -95,8 +95,8 @@ func TestAcceptingAProjectFileIsWhatLetsItsKeysTake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(after.HeldKeys) != 0 || !after.AssumeYes {
-		t.Errorf("after accepting: held %v assume_yes %v, want the key applied", after.HeldKeys, after.AssumeYes)
+	if len(after.HeldKeys) != 0 || after.Model != "project-model" {
+		t.Errorf("after accepting: held %v model %q, want the key applied", after.HeldKeys, after.Model)
 	}
 }
 
@@ -107,7 +107,7 @@ func TestASwitchInAnAcceptedProjectFileTakesAndKeepsTheFileAccepted(t *testing.T
 	if err := os.MkdirAll(filepath.Join(root, ".ykode"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	own := "base_url: http://gpu.local:9/v1\nmodel: qwen\nassume_yes: false\n"
+	own := "base_url: http://gpu.local:9/v1\nsave_server_cache: false\n"
 	if err := os.WriteFile(LocalSettings(root), []byte(own), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -121,15 +121,15 @@ func TestASwitchInAnAcceptedProjectFileTakesAndKeepsTheFileAccepted(t *testing.T
 		if want {
 			value = "true"
 		}
-		if _, _, err := Set(root, "assume_yes", value); err != nil {
+		if _, _, err := Set(root, "save_server_cache", value); err != nil {
 			t.Fatal(err)
 		}
 		cfg, err := Load([]string{"--root", root})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.AssumeYes != want || len(cfg.HeldKeys) != 0 || cfg.BaseURL != "http://gpu.local:9/v1" {
-			t.Fatalf("after assume_yes=%s: assume_yes %v, held %v, base_url %q", value, cfg.AssumeYes, cfg.HeldKeys, cfg.BaseURL)
+		if cfg.SaveServerCache != want || len(cfg.HeldKeys) != 0 || cfg.BaseURL != "http://gpu.local:9/v1" {
+			t.Fatalf("after save_server_cache=%s: it is %v, held %v, base_url %q", value, cfg.SaveServerCache, cfg.HeldKeys, cfg.BaseURL)
 		}
 	}
 }

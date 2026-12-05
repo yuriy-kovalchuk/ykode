@@ -51,6 +51,11 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 				a.note("(the user cancelled this request)")
 				return nil
 			}
+			if a.sentNow.Swap(false) {
+				// nothing of the stopped reply was kept, so the request goes again with the ask added
+				a.tell("stopped the reply to send what you typed now")
+				continue
+			}
 			if a.learnEffort(err, req.ReasoningEffort) {
 				continue // the same request with a word this model takes; each refusal rules one word out
 			}
@@ -80,8 +85,12 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 		if stoppedAfterThinking(msg, cut) {
 			// kept, it would teach the model that a turn may end at its thinking: the same request goes again
 			if stalls < thinkingRetries && !a.outOfRounds(turn) {
+				if stalls == 0 {
+					// the same request sent again stalls again: a note to carry on changes what the model reads
+					a.add(llm.Message{Role: "user", Content: StallMark + "\n" + stallNudge})
+				}
 				stalls++
-				a.tell(fmt.Sprintf("the model stopped after thinking, before any call or answer: asking again (%d of %d)",
+				a.tell(fmt.Sprintf("the model stopped after thinking, before any call or answer: asking it to carry on (%d of %d)",
 					stalls, thinkingRetries))
 				continue
 			}
@@ -130,6 +139,12 @@ func (a *Agent) recoverFromOverflow(ctx context.Context, err error) {
 // thinkingRetries is how often one stall is sent again before the ask ends; each costs a round of thinking
 const thinkingRetries = 2
 
+// StallMark starts the note ykode sends after a stall, so a screen can tell it from what the user typed
+const StallMark = "[ykode: your last reply ended after its thinking, with no tool call and no answer]"
+
+// stallNudge is what the note asks for: the step the thinking settled on, not a fresh round of thought
+const stallNudge = "Carry on: make the tool call your thinking settled on, or give your answer."
+
 // stoppedAfterThinking is a whole reply that thought its way to a step and then ended without taking it
 func stoppedAfterThinking(msg llm.Message, cut bool) bool {
 	return !cut && len(msg.ToolCalls) == 0 && strings.TrimSpace(msg.Content) == "" &&
@@ -172,6 +187,8 @@ func (a *Agent) prepareTurn(ctx context.Context, turn int) {
 func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (llm.Message, string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	a.inFlight(cancel)
+	defer a.inFlight(nil)
 	answer, looping := newLineRepeats(), false
 	stopwatch := newPace(time.Now, a.meter.bytesPerTok)
 	var shown callHider // a call written as text is not drawn as part of the answer

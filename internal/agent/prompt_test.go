@@ -162,7 +162,7 @@ func TestThePrefixTheServerCachesStaysIdentical(t *testing.T) {
 		sse("", "", "read_file", []string{`{"path":"a.go"}`}, "tool_calls"),
 		sse("", "done", "", nil, "stop"),
 	}}
-	a, done := newAgent(t, stub, Options{MaxTurns: 5, MaxTokens: 512}, &captureSink{decision: Allow})
+	a, done := newAgent(t, stub, Options{MaxTurns: 5, MaxTokens: 512}, &captureSink{})
 	defer done()
 
 	if err := a.Ask(context.Background(), "read a.go"); err != nil {

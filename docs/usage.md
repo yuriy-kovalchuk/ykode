@@ -33,7 +33,7 @@ so the whole line can be copied: `ykode --continue s20261127-101010 --root /path
 
 | key | what it does |
 |---|---|
-| `enter` | send |
+| `enter` | send. While a turn runs, what you send waits under the prompt and joins at the next round-trip, after the reply and its tools; `enter` again on an empty box sends it now, stopping the reply in flight (its half is dropped, and the server's prompt cache keeps the resend cheap). A tool that is running is not stopped: the ask goes as soon as it finishes |
 | `ctrl+j`, `alt+enter` | start a new line, in every terminal. `ctrl+enter` and `shift+enter` too where the terminal speaks the kitty keyboard protocol or xterm's modifyOtherKeys (kitty, Ghostty, WezTerm, foot, iTerm2, recent xterm); elsewhere they arrive as a plain `enter` and send |
 | `ctrl+p`, `ctrl+n` | walk earlier prompts, so a wrong ask is edited rather than repeated |
 | `tab` | complete a command |
@@ -44,4 +44,5 @@ so the whole line can be copied: `ykode --continue s20261127-101010 --root /path
 | `end` | return to the live end |
 | `ctrl+o` | fold the plan |
 | `ctrl+r` | show every command whole under the row that cut it, line breaks kept; again to fold them back |
+| `ctrl+z` | suspend to the shell, from any screen; `fg` brings the session back as it was. A run keeps its place but a reply in flight is likely lost if the suspension outlasts `stream_idle_sec`, and a command the model started keeps running meanwhile |
 | `?`, `ctrl+/` | list the keys |

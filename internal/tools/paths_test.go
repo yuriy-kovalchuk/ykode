@@ -33,24 +33,17 @@ func TestResolveTarget(t *testing.T) {
 		{"..", "/home/u", true},
 	}
 	for _, c := range cases {
-		got := resolveTarget(c.raw, root)
-		if got.Resolved != c.resolved || got.Outside != c.outside {
+		got, outside := resolveTarget(c.raw, root)
+		if got != c.resolved || outside != c.outside {
 			t.Errorf("%q: got (%s, outside=%v), want (%s, outside=%v)",
-				c.raw, got.Resolved, got.Outside, c.resolved, c.outside)
+				c.raw, got, outside, c.resolved, c.outside)
 		}
 	}
 }
 
-func TestInsidePathNeedsNoApproval(t *testing.T) {
+func TestAReadInsideTheRootWorks(t *testing.T) {
 	root, dir := setup(t)
 	read := NewReadFile(root, dir)
-	targets, err := read.Targets(json.RawMessage(`{"path":"inside.txt"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(targets) != 1 || targets[0].Outside {
-		t.Fatalf("targets = %+v, want one in-project path", targets)
-	}
 	out, err := read.Run(context.Background(), json.RawMessage(`{"path":"inside.txt"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -60,86 +53,32 @@ func TestInsidePathNeedsNoApproval(t *testing.T) {
 	}
 }
 
-func TestOutsidePathNeedsApprovalPerCall(t *testing.T) {
+// a file tool never leaves the project root, and says so rather than asking
+func TestAReadOutsideTheRootIsRefused(t *testing.T) {
 	root, dir := setup(t)
-	// A file next to the project root, not inside it.
 	if err := os.WriteFile(filepath.Join(filepath.Dir(dir), "outside.txt"), []byte("outside\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	read := NewReadFile(root, dir)
-	args := json.RawMessage(`{"path":"../outside.txt"}`)
-
-	targets, err := read.Targets(args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !targets[0].Outside {
-		t.Fatal("expected the path to be flagged outside the project root")
-	}
-
-	if _, err := read.Run(context.Background(), args); err == nil ||
-		!strings.Contains(err.Error(), "not approved") {
-		t.Fatalf("unapproved read: err = %v, want a 'not approved' error", err)
-	}
-
-	approved := WithApprovals(context.Background(), []string{targets[0].Resolved})
-	out, err := read.Run(approved, args)
-	if err != nil {
-		t.Fatalf("approved read: %v", err)
-	}
-	if !strings.Contains(out, "outside") {
-		t.Fatalf("result = %q", out)
-	}
-
-	// Approval does not carry over: a fresh context must fail again.
-	if _, err := read.Run(context.Background(), args); err == nil {
-		t.Fatal("approval leaked into another call")
+	if _, err := read.Run(context.Background(), json.RawMessage(`{"path":"../outside.txt"}`)); err == nil ||
+		!strings.Contains(err.Error(), "outside the project root") {
+		t.Fatalf("error = %v, want it to say the path is outside the root", err)
 	}
 }
 
-func TestOutsideWriteCanCreateMissingDirs(t *testing.T) {
+func TestAWriteOutsideTheRootIsRefused(t *testing.T) {
 	root, dir := setup(t)
 	write := NewWriteFile(root, dir)
-	target := filepath.Join(filepath.Dir(dir), "newdir", "deep", "note.md")
-	args, err := json.Marshal(map[string]string{"path": "../newdir/deep/note.md", "content": "written\n"})
+	args, err := json.Marshal(map[string]string{"path": "../outside.md", "content": "written\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	targets, err := write.Targets(args)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := write.Run(context.Background(), args); err == nil ||
+		!strings.Contains(err.Error(), "outside the project root") {
+		t.Fatalf("error = %v, want it to say the path is outside the root", err)
 	}
-	ctx := WithApprovals(context.Background(), []string{targets[0].Resolved})
-	if _, err := write.Run(ctx, args); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data) != "written\n" {
-		t.Fatalf("file contents = %q", data)
-	}
-}
-
-func TestApprovedOutsidePathCannotReachFurther(t *testing.T) {
-	root, dir := setup(t)
-	outsideDir := filepath.Join(filepath.Dir(dir), "shared")
-	if err := os.MkdirAll(outsideDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(filepath.Dir(dir), "secret.txt"), filepath.Join(outsideDir, "link")); err != nil {
-		t.Fatal(err)
-	}
-	write := NewWriteFile(root, dir)
-	args, _ := json.Marshal(map[string]string{"path": "../shared/link", "content": "oops\n"})
-	targets, err := write.Targets(args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := WithApprovals(context.Background(), []string{targets[0].Resolved})
-	if _, err := write.Run(ctx, args); err == nil {
-		t.Fatal("an approved directory let a symlink write outside it")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "outside.md")); err == nil {
+		t.Error("a refused write created the file anyway")
 	}
 }
 
@@ -168,27 +107,6 @@ func TestFileResultsShowPathsTheModelCanReuse(t *testing.T) {
 	}
 }
 
-func TestAnOutsideResultKeepsTheAbsolutePath(t *testing.T) {
-	root, dir := setup(t)
-	write := NewWriteFile(root, dir)
-	target := filepath.Join(filepath.Dir(dir), "outside-note.md")
-	args, err := json.Marshal(map[string]string{"path": "../outside-note.md", "content": "written\n"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	targets, err := write.Targets(args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := write.Run(WithApprovals(context.Background(), []string{targets[0].Resolved}), args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(got, target) {
-		t.Errorf("an outside file must be named absolutely so it can be found again:\n%s", got)
-	}
-}
-
 // read as written, a slashless root path would nest a copy of the root inside the project
 func TestARootPathWithoutItsLeadingSlashIsTheRoot(t *testing.T) {
 	root := "/private/var/folders/xy/T/run-1/project"
@@ -198,13 +116,13 @@ func TestARootPathWithoutItsLeadingSlashIsTheRoot(t *testing.T) {
 		"index.html":                                        root + "/index.html",
 		"private/notes.txt":                                 root + "/private/notes.txt", // a real folder that only starts the same way
 	} {
-		got := resolveTarget(raw, root)
-		if got.Resolved != want || got.Outside {
-			t.Errorf("resolveTarget(%q) = %q (outside %v), want %q inside", raw, got.Resolved, got.Outside, want)
+		got, outside := resolveTarget(raw, root)
+		if got != want || outside {
+			t.Errorf("resolveTarget(%q) = %q (outside %v), want %q inside", raw, got, outside, want)
 		}
 	}
-	if got := resolveTarget("etc/passwd", "/"); got.Resolved != "/etc/passwd" {
-		t.Errorf("a root of / changed how a relative path reads: %q", got.Resolved)
+	if got, _ := resolveTarget("etc/passwd", "/"); got != "/etc/passwd" {
+		t.Errorf("a root of / changed how a relative path reads: %q", got)
 	}
 }
 

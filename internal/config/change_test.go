@@ -38,7 +38,7 @@ func TestASettingGoesBackToItsDefaultByRemovingTheKey(t *testing.T) {
 		t.Errorf("safety margin = %d, want the built-in %d", cfg.SafetyMargin, defaultSafety)
 	}
 
-	if _, _, err := Set(t.TempDir(), "assume_yes", "unset"); err == nil {
+	if _, _, err := Set(t.TempDir(), "save_server_cache", "unset"); err == nil {
 		t.Error("taking back a key the file never set passed silently")
 	}
 }
@@ -69,7 +69,7 @@ func TestASettingIsWrittenAndTheRestOfTheFileSurvives(t *testing.T) {
 	path := filepath.Join(user, "settings.yaml")
 	writeSettings(t, path, "# mine\nmodel: qwen3-coder\nmax_turns: 9\n")
 
-	if _, _, err := Set(t.TempDir(), "assume_yes", "true"); err != nil {
+	if _, _, err := Set(t.TempDir(), "save_server_cache", "true"); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(path)
@@ -87,9 +87,9 @@ func TestASettingIsWrittenAndTheRestOfTheFileSurvives(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := findSetting(cfg.Catalogue(), "assume_yes")
+	got, _ := findSetting(cfg.Catalogue(), "save_server_cache")
 	if got.Value != "on" || got.From != FromFile {
-		t.Errorf("assume_yes = %s from %s, want on from file", got.Value, got.From)
+		t.Errorf("save_server_cache = %s from %s, want on from file", got.Value, got.From)
 	}
 }
 
@@ -99,7 +99,7 @@ func TestANumberIsWrittenAsANumberAndASwitchAsASwitch(t *testing.T) {
 	if _, _, err := Set(t.TempDir(), "max_turns", "40"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := Set(t.TempDir(), "assume_yes", "on"); err != nil {
+	if _, _, err := Set(t.TempDir(), "save_server_cache", "on"); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(os.Getenv("YKODE_HOME"), "settings.yaml"))
@@ -107,15 +107,15 @@ func TestANumberIsWrittenAsANumberAndASwitchAsASwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(raw)
-	if !strings.Contains(body, "max_turns: 40") || !strings.Contains(body, "assume_yes: true") {
+	if !strings.Contains(body, "max_turns: 40") || !strings.Contains(body, "save_server_cache: true") {
 		t.Errorf("written as:\n%s", body)
 	}
 	cfg, err := Load(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.MaxTurns != 40 || !cfg.AssumeYes {
-		t.Errorf("read back as max_turns=%d assume_yes=%v", cfg.MaxTurns, cfg.AssumeYes)
+	if cfg.MaxTurns != 40 || !cfg.SaveServerCache {
+		t.Errorf("read back as max_turns=%d save_server_cache=%v", cfg.MaxTurns, cfg.SaveServerCache)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestAValueThatWouldNotWorkIsRefused(t *testing.T) {
 		{"stream_idle_sec", "soon"},
 		{"thinking_level", "sideways"},
 		{"theme", "neon"},
-		{"assume_yes", "maybe"},
+		{"save_server_cache", "maybe"},
 		{"max_turns", "-5"},
 		{"keep_sessions", "a week"},
 		{"no_such_thing", "1"},
@@ -162,21 +162,21 @@ func TestAValueThatWouldNotWorkIsRefused(t *testing.T) {
 	}
 }
 
-// the never-ask list grows one item at a time, and says so when the item is already there
+// a list grows one item at a time, and says so when the item is already there
 func TestTheNeverAskListGrowsOneAtATime(t *testing.T) {
 	fakeHome(t)
-	if _, _, err := Set(t.TempDir(), "permissions.allow", "exec:go test"); err != nil {
+	if _, _, err := Set(t.TempDir(), "tools.disabled", "exec_command"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := Set(t.TempDir(), "permissions.allow", "exec:go test"); err == nil {
+	if _, _, err := Set(t.TempDir(), "tools.disabled", "exec_command"); err == nil {
 		t.Error("the same item was added twice")
 	}
 	cfg, err := Load(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Allow) != 1 || cfg.Allow[0] != "exec:go test" {
-		t.Errorf("allow = %v, want the one item", cfg.Allow)
+	if len(cfg.DisabledTools) != 1 || cfg.DisabledTools[0] != "exec_command" {
+		t.Errorf("disabled = %v, want the one item", cfg.DisabledTools)
 	}
 }
 
@@ -198,7 +198,7 @@ func TestTheFileWrittenStaysPrivate(t *testing.T) {
 // an empty entry would stand for every request, so it never goes on the list
 func TestAnEmptyEntryIsNotAddedToTheList(t *testing.T) {
 	fakeHome(t)
-	if _, _, err := Set(t.TempDir(), "permissions.allow", ""); err == nil {
+	if _, _, err := Set(t.TempDir(), "tools.disabled", ""); err == nil {
 		t.Error("an empty name was accepted for permissions.allow")
 	}
 }
@@ -234,13 +234,13 @@ func TestAListEntryComesOffAndTheLastTakesTheKey(t *testing.T) {
 func TestAWholeListIsTakenBack(t *testing.T) {
 	fakeHome(t)
 	root := t.TempDir()
-	if _, _, err := Set(root, "permissions.allow", "exec:go test"); err != nil {
+	if _, _, err := Set(root, "tools.disabled", "exec_command"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := Set(root, "permissions.allow", "unset"); err != nil {
+	if _, _, err := Set(root, "tools.disabled", "unset"); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, _ := Load(nil); len(cfg.Allow) != 0 {
-		t.Errorf("allow = %v after taking the list back", cfg.Allow)
+	if cfg, _ := Load(nil); len(cfg.DisabledTools) != 0 {
+		t.Errorf("disabled = %v after taking the list back", cfg.DisabledTools)
 	}
 }

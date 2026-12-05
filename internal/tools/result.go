@@ -17,11 +17,10 @@ const (
 	maxResultTokens = 12800
 )
 
-// resultCap is the one arithmetic between a result budget and what a tool may fill: cap, note room, floor
-
 // minAimBytes is the least a result may hold, so a tiny budget degrades to a short answer
 const minAimBytes = 64
 
+// resultCap is the one arithmetic between a result budget and what a tool may fill: cap, note room, floor
 func resultCap(budget int) int {
 	if budget <= 0 {
 		budget = defaultResultBytes

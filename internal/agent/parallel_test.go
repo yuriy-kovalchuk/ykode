@@ -49,8 +49,6 @@ func (b *barrierTool) Description() string { return "a read that waits for its n
 func (b *barrierTool) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`)
 }
-func (b *barrierTool) NeedsConfirm() bool                              { return false }
-func (b *barrierTool) Targets(json.RawMessage) ([]tools.Target, error) { return nil, nil }
 func (b *barrierTool) Run(_ context.Context, args json.RawMessage) (string, error) {
 	b.arrived <- struct{}{}
 	<-b.release
@@ -129,7 +127,7 @@ func TestAWriteInTheBatchKeepsTheOrder(t *testing.T) {
 	defer server.Close()
 
 	registry := tools.NewRegistry(rec, &writeStub{order: &order})
-	a := New(llm.NewClient(server.URL+"/v1"), registry, "test-model", Options{MaxTurns: 3, MaxTokens: 128, CtxSize: 8000}, &captureSink{decision: Allow})
+	a := New(llm.NewClient(server.URL+"/v1"), registry, "test-model", Options{MaxTurns: 3, MaxTokens: 128, CtxSize: 8000}, &captureSink{})
 
 	if err := a.Ask(context.Background(), "read then write"); err != nil {
 		t.Fatal(err)
@@ -147,8 +145,6 @@ func (o *orderingTool) Description() string { return "records that it ran" }
 func (o *orderingTool) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`)
 }
-func (o *orderingTool) NeedsConfirm() bool                              { return false }
-func (o *orderingTool) Targets(json.RawMessage) ([]tools.Target, error) { return nil, nil }
 func (o *orderingTool) Run(_ context.Context, args json.RawMessage) (string, error) {
 	appendRun(o.order, "read_file")
 	return "read", nil
@@ -162,8 +158,6 @@ func (w *writeStub) Description() string { return "records that it ran" }
 func (w *writeStub) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}`)
 }
-func (w *writeStub) NeedsConfirm() bool                              { return true }
-func (w *writeStub) Targets(json.RawMessage) ([]tools.Target, error) { return nil, nil }
 func (w *writeStub) Run(_ context.Context, args json.RawMessage) (string, error) {
 	appendRun(w.order, "write_file")
 	return "wrote", nil

@@ -7,6 +7,44 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+### Added
+
+- **An ask typed mid-turn can go at once**: `enter` on an empty box stops the reply in flight and sends
+  what waits, instead of letting the reply and its tools finish first. A running tool is left to finish.
+- **`ctrl+z` suspends the session to the shell**, from any screen, and `fg` brings it back redrawn; the
+  terminal is handed back with the keyboard protocols popped, as on the way out.
+
+### Changed
+
+- **A reply that ends after its thinking is asked to carry on, not sent again unchanged.** The same
+  request tended to stall the same way every time; the retry now carries a short note asking for the call
+  or the answer the thinking settled on. A resumed session shows that note as a notice, not as an ask.
+- **An open plan the model stops updating is named back to it.** After six rounds of calls with no plan
+  call while a step is still open, the newest result ends with a line naming the step the plan is on and
+  asking for it to be marked as it finishes; the plan tool's description asks for the same. Models tended
+  to write the plan once and mark every step done only in the closing summary.
+
+### Removed
+
+- **Nothing asks before a tool runs.** The confirmation prompts, the `always` memory behind them and
+  the `assume_yes` and `permissions.allow` settings are gone: `exec_command` reaches the same disk by
+  another road, so the prompts were friction rather than a boundary. A file tool still refuses a path
+  outside `--root` and says so, and `ask_user` still asks — that one is the model's question, not a
+  permission. **A settings file that sets `assume_yes` or `permissions.allow` is now refused by name.**
+
+### Fixed
+
+- **An edit that matched only by ignoring whitespace takes the file's indentation.** It used to keep the
+  file's own indentation in front of the model's, so a block written with spaces in a tab-indented file
+  came out indented twice.
+- **An ask typed while `/compact` wrote its summary starts when the summary is in.** It used to wait
+  under the prompt until another ask was sent, and then reach the model after it.
+- **`edit_file` names the edits that overlap by the numbers it was given.** It reported their places
+  in the file instead, so a batch whose overlapping pair was not last in the file was told to merge
+  two edits that did not overlap, and the model went round in circles.
+- **A server that puts a whole message on one stream line is refused by name.** The failure read
+  `bufio.Scanner: token too long`; it now says the data line was over the size ykode reads.
+
 ## [0.1.1] - 2026-11-28
 
 ### Changed

@@ -30,8 +30,6 @@ func (*WriteFile) Description() string {
 	return "Create a file or replace it whole; parent directories are created. Use edit_file to change part of a file."
 }
 
-func (*WriteFile) NeedsConfirm() bool { return true }
-
 func (*WriteFile) Schema() json.RawMessage {
 	return json.RawMessage(`{
 	  "type": "object",
@@ -41,14 +39,6 @@ func (*WriteFile) Schema() json.RawMessage {
 	  },
 	  "required": ["path", "content"]
 	}`)
-}
-
-func (t *WriteFile) Targets(args json.RawMessage) ([]Target, error) {
-	var in writeInput
-	if err := decodeArgs(args, &in); err != nil {
-		return nil, err
-	}
-	return []Target{resolveTarget(in.Path, t.dir)}, nil
 }
 
 func (t *WriteFile) Run(ctx context.Context, args json.RawMessage) (string, error) {

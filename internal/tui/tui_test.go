@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 	"github.com/yuriy-kovalchuk/ykode/internal/config"
 	"io"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 	"github.com/yuriy-kovalchuk/ykode/internal/session"
 	"github.com/yuriy-kovalchuk/ykode/internal/tools"
@@ -103,15 +103,6 @@ func (w *wired) feed() {
 	}
 }
 
-func answered(ch <-chan agent.Decision) (agent.Decision, bool) {
-	select {
-	case d := <-ch:
-		return d, true
-	default:
-		return 0, false
-	}
-}
-
 func newWiredModel(t *testing.T, answers ...string) *wired {
 	t.Helper()
 	server := httptest.NewServer(&stubAnswers{answers: answers})
@@ -127,24 +118,13 @@ func newWiredModel(t *testing.T, answers ...string) *wired {
 
 // feed runs whatever the session reported, the way a running program would.
 
-func TestTheHubRefusesWhileNothingIsOnScreen(t *testing.T) {
-	hub := NewHub()
-	if got := hub.Emit(agent.Event{Kind: agent.Confirm, Text: "write src/a.go?"}); got != agent.Refuse {
-		t.Errorf("with no screen to answer, the hub said %v", got)
-	}
-}
-
-func TestTheHubWaitsForWhatTheScreenAnswers(t *testing.T) {
+func TestTheHubHandsTheScreenWhatARunReported(t *testing.T) {
 	hub := NewHub()
 	got := make(chan agent.Event, 4)
-	var answer agent.Decision = agent.AllowAlways
-	hub.send = func(tea.Msg) { // the screen, woken: it takes what waits and answers what is asked
+	hub.send = func(tea.Msg) { // the screen, woken: it takes what waits
 		for _, msg := range hub.take() {
-			switch m := msg.(type) {
-			case eventMsg:
+			if m, ok := msg.(eventMsg); ok {
 				got <- m.ev
-			case confirmMsg:
-				m.reply <- answer
 			}
 		}
 	}
@@ -157,9 +137,6 @@ func TestTheHubWaitsForWhatTheScreenAnswers(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the run never reached the screen")
-	}
-	if verdict := hub.Emit(agent.Event{Kind: agent.Confirm, Text: "write src/a.go?"}); verdict != answer {
-		t.Errorf("the run got %v back, not what the screen said (%v)", verdict, answer)
 	}
 }
 
@@ -425,6 +402,52 @@ func TestAnAskTypedMidRunReachesTheModelInThatRun(t *testing.T) {
 	}
 	if !strings.Contains(stripCodes(screen.String()), "and the tests too") {
 		t.Errorf("the ask typed mid-turn was never drawn:\n%s", stripCodes(screen.String()))
+	}
+
+	writeKeys(t, keys, "/exit\r")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("the session ended with an error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session would not exit")
+	}
+}
+
+// enter on an empty box sends what waits at once: the reply in flight stops rather than finishing first
+func TestEnterOnAnEmptyBoxSendsAWaitingAskNow(t *testing.T) {
+	stub := &stubPaused{release: make(chan struct{})}
+	server := httptest.NewServer(stub)
+	defer server.Close()
+	defer close(stub.release) // the stopped first reply's handler is let go before the server closes
+
+	hub := NewHub()
+	a := agent.New(llm.NewClient(server.URL+"/v1"), tools.NewRegistry(), "test-model",
+		agent.Options{MaxTurns: 3, MaxTokens: 64, CtxSize: 8000}, hub)
+	in, keys, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer keys.Close()
+	defer in.Close()
+	screen := &lockedBuffer{}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- run(context.Background(), a, hub, config.Config{}, screen, false, tea.WithInput(in), tea.WithOutput(screen), tea.WithWindowSize(100, 30))
+	}()
+
+	writeKeys(t, keys, "count the files\r")
+	for stub.asked() == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	writeKeys(t, keys, "and the tests too\r")
+	waitFor(t, screen, "enter sends now")
+	writeKeys(t, keys, "\r") // the first reply is still held: only sending now gets past it
+	waitFor(t, screen, "answered while you waited")
+	if !strings.Contains(stripCodes(screen.String()), "stopped the reply to send what you typed now") || !stub.carries("and the tests too") {
+		t.Errorf("the waiting ask was not sent at once:\n%s", stripCodes(screen.String()))
 	}
 
 	writeKeys(t, keys, "/exit\r")

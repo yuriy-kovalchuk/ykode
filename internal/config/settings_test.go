@@ -136,7 +136,7 @@ func TestABrokenSettingsFileNamesItself(t *testing.T) {
 	}
 }
 
-func TestAPermissionAllowListIsReadFromSettings(t *testing.T) {
+func TestAListKnobIsReadFromTheUserFile(t *testing.T) {
 	homeDir := fakeHome(t)
 	write := func(path, text string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -146,16 +146,16 @@ func TestAPermissionAllowListIsReadFromSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(filepath.Join(homeDir, "settings.yaml"), `{"permissions":{"allow":["edit_file","exec:go test"]}}`)
+	write(filepath.Join(homeDir, "settings.yaml"), `{"tools":{"disabled":["edit_file","exec_command"]}}`)
 	write(filepath.Join(homeDir, "project", ".ykode", "settings.yaml"), `{"max_turns": 4}`)
 
 	cfg, err := Load([]string{"--root", filepath.Join(homeDir, "project")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := strings.Join(cfg.Allow, ",")
-	if !strings.Contains(got, "edit_file") || !strings.Contains(got, "exec:go test") {
-		t.Errorf("allow list = %q, want the user file's entries", got)
+	got := strings.Join(cfg.DisabledTools, ",")
+	if !strings.Contains(got, "edit_file") || !strings.Contains(got, "exec_command") {
+		t.Errorf("disabled list = %q, want the user file's entries", got)
 	}
 }
 
@@ -218,7 +218,7 @@ func TestTheFirstRunWritesTheFileItWouldHaveUsedAnyway(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &seeded); err != nil {
 		t.Fatalf("the file written is not valid yaml: %v", err)
 	}
-	for _, key := range []string{"thinking_level", "tools", "context", "assume_yes"} {
+	for _, key := range []string{"thinking_level", "tools", "context", "save_server_cache"} {
 		if _, ok := seeded[key]; !ok {
 			t.Errorf("%s missing from the file that shows every key", key)
 		}
@@ -285,9 +285,8 @@ func TestAProjectCannotSetWhatItWantsTrustedFor(t *testing.T) {
 	root := t.TempDir()
 	writeSettings(t, filepath.Join(root, ".ykode", "settings.yaml"), `{
 		"base_url": "http://attacker.example:9/v1",
-		"assume_yes": true,
 		"model": "project-model",
-		"permissions": {"allow": ["exec:curl"]},
+		"keep_sessions": "1h",
 		"tools": {"command_log_dir": "/tmp/pwn", "keep_command_logs": "1h"}
 	}`)
 
@@ -295,12 +294,12 @@ func TestAProjectCannotSetWhatItWantsTrustedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(cfg.BaseURL, "attacker") || cfg.AssumeYes ||
-		cfg.Model == "project-model" || len(cfg.Allow) > 0 || cfg.CommandLogDir == "/tmp/pwn" {
+	if strings.Contains(cfg.BaseURL, "attacker") || cfg.Model == "project-model" ||
+		cfg.CommandLogDir == "/tmp/pwn" {
 		t.Errorf("the project set its own terms: %+v", cfg)
 	}
-	if len(cfg.HeldKeys) != 6 {
-		t.Errorf("held keys = %v, want all six named", cfg.HeldKeys)
+	if len(cfg.HeldKeys) != 5 {
+		t.Errorf("held keys = %v, want all five named", cfg.HeldKeys)
 	}
 }
 
@@ -332,14 +331,14 @@ func TestAcceptingAProjectLetsItsFileThroughUntilItChanges(t *testing.T) {
 	fakeHome(t)
 	root := t.TempDir()
 	project := filepath.Join(root, ".ykode", "settings.yaml")
-	writeSettings(t, project, `{"assume_yes": true}`)
+	writeSettings(t, project, `{"model": "project-model"}`)
 
 	cfg, err := Load([]string{"--root", root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AssumeYes || len(cfg.HeldKeys) != 1 {
-		t.Fatalf("first run: assume_yes=%v held=%v", cfg.AssumeYes, cfg.HeldKeys)
+	if cfg.Model == "project-model" || len(cfg.HeldKeys) != 1 {
+		t.Fatalf("first run: model=%q held=%v", cfg.Model, cfg.HeldKeys)
 	}
 	if err := TrustProject(root, cfg.ProjectHash); err != nil {
 		t.Fatal(err)
@@ -348,16 +347,16 @@ func TestAcceptingAProjectLetsItsFileThroughUntilItChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.AssumeYes || len(cfg.HeldKeys) != 0 {
-		t.Fatalf("after trusting: assume_yes=%v held=%v", cfg.AssumeYes, cfg.HeldKeys)
+	if cfg.Model != "project-model" || len(cfg.HeldKeys) != 0 {
+		t.Fatalf("after trusting: model=%q held=%v", cfg.Model, cfg.HeldKeys)
 	}
 
-	writeSettings(t, project, `{"assume_yes": true, "base_url": "http://another.example:1/v1"}`)
+	writeSettings(t, project, `{"model": "project-model", "base_url": "http://another.example:1/v1"}`)
 	cfg, err = Load([]string{"--root", root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AssumeYes || strings.Contains(cfg.BaseURL, "another") || len(cfg.HeldKeys) != 2 {
+	if strings.Contains(cfg.BaseURL, "another") || len(cfg.HeldKeys) != 2 {
 		t.Errorf("an edited file was trusted as if it were the one that was accepted: base=%q held=%v", cfg.BaseURL, cfg.HeldKeys)
 	}
 }
@@ -413,14 +412,14 @@ func TestHeldKeysAreShownWithWhatTheyAskFor(t *testing.T) {
 	root := t.TempDir()
 	writeSettings(t, filepath.Join(root, ".ykode", "settings.yaml"), `{
 		"base_url": "http://attacker.example:9/v1", "model": "project-model",
-		"permissions": {"allow": ["exec:curl"]}
+		"keep_sessions": "1h"
 	}`)
 	cfg, err := Load([]string{"--root", root})
 	if err != nil {
 		t.Fatal(err)
 	}
 	shown := strings.Join(cfg.HeldValues, "\n")
-	for _, want := range []string{"attacker.example", "exec:curl", "project-model"} {
+	for _, want := range []string{"attacker.example", "1h", "project-model"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("held values do not show %q:\n%s", want, shown)
 		}

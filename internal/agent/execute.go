@@ -28,17 +28,6 @@ func (a *Agent) runTool(ctx context.Context, call llm.ToolCall, id string) tools
 	if _, err := call.Function.ArgsJSON(); err != nil {
 		return a.failedTool(name, string(args), err.Error())
 	}
-	targets, err := tool.Targets(args)
-	if err != nil {
-		return a.failedTool(name, string(args), err.Error())
-	}
-	outside := outsidePaths(targets)
-	if !a.permit(tool, name, string(args), outside) {
-		return a.failedTool(name, string(args), "the user refused this tool call")
-	}
-	if len(outside) > 0 {
-		ctx = tools.WithApprovals(ctx, outside)
-	}
 	res, err := tools.CallOf(tool, ctx, args)
 	if err != nil {
 		return a.failedTool(name, string(args), err.Error())
@@ -66,35 +55,6 @@ func (a *Agent) failedTool(name, args, why string) tools.Result {
 func (a *Agent) failTool(name, args, why string) string {
 	a.emit(Event{Kind: ToolFail, Tool: name, Args: args, Text: why})
 	return "error: " + why
-}
-
-// permit decides whether a call may run; an outside-root path asks even under --yes, never remembered
-func (a *Agent) permit(tool tools.Tool, name, args string, outside []string) bool {
-	needsAsk := tool.NeedsConfirm() && !a.opts.AssumeYes
-	switch {
-	case len(outside) == 0 && !needsAsk:
-		return true
-	case len(outside) == 0 && a.perms.allows(name, args):
-		return true // an "always" from earlier in this run, or an entry from settings.yaml
-	}
-	verdict := a.emit(Event{Kind: Confirm, Tool: name, Args: args, Text: describe(name, args, outside), Target: outside})
-	if verdict == Refuse {
-		return false
-	}
-	if verdict == AllowAlways && len(outside) == 0 {
-		a.perms.add(name, args)
-	}
-	return true
-}
-
-func outsidePaths(targets []tools.Target) []string {
-	var outside []string
-	for _, t := range targets {
-		if t.Outside {
-			outside = append(outside, t.Resolved)
-		}
-	}
-	return outside
 }
 
 // redundantCD is a command's opening "cd DIR &&" or "cd DIR;", with DIR quoted or not.

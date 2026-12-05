@@ -41,7 +41,7 @@ var handled = map[string]bool{"base_url": true, "model": true}
 var liveKnobs = config.LiveKnobs()
 
 // groupOrder is the order the headings are shown in; the server row heads the first
-var groupOrder = []string{config.GroupModel, config.GroupContext, config.GroupTools, config.GroupPermissions,
+var groupOrder = []string{config.GroupModel, config.GroupContext, config.GroupTools,
 	config.GroupSessions, config.GroupAppearance}
 
 func newSettingsScreen(cfg config.Config) *settingsScreen {
@@ -463,7 +463,6 @@ func (m *model) applyLive(before, now config.Config) {
 		m.agent.SetThinkingLevel(now.ThinkingLevel) // a turn in flight refuses, and says so itself
 	}
 	m.agent.Tune(func(o *agent.Options) {
-		o.AssumeYes = now.AssumeYes
 		o.MaxTurns, o.MaxTokens, o.SafetyMargin = now.MaxTurns, now.MaxTokens, now.SafetyMargin
 		o.ThinkingBudget = now.ThinkingBudget
 		// the model cards travel with the run, so a later /model takes the model it switches to

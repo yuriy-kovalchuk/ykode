@@ -17,7 +17,6 @@ type flagValues struct {
 	ThinkingLevel string
 	ThinkingCap   int
 	NoThink       bool
-	Yes           bool
 	Prompt        string
 	Continue      string
 	Version       bool
@@ -43,7 +42,6 @@ func (c *Config) applyFlags(f flagValues, set map[string]bool) {
 		"ctx":             func() { c.CtxSize = f.CtxSize },
 		"thinking":        func() { c.ThinkingLevel = f.ThinkingLevel },
 		"thinking-budget": func() { c.ThinkingBudget = f.ThinkingCap },
-		"yes":             func() { c.AssumeYes = c.AssumeYes || f.Yes },
 		"p":               func() { c.Prompt = f.Prompt },
 		"continue":        func() { c.Continue = f.Continue },
 		"version":         func() { c.Version = f.Version },

@@ -250,3 +250,24 @@ func TestStartingOverForgetsWhatTheServerWasDoing(t *testing.T) {
 		t.Errorf("the report still speaks of a conversation that is gone: %s", line)
 	}
 }
+
+// an ask typed while /compact wrote its summary starts once the summary is in, not with the next ask
+func TestAnAskTypedDuringACompactStartsWhenItEnds(t *testing.T) {
+	w := newWiredModel(t, "ran them")
+	w.m.width, w.m.height = 80, 24
+	w.m.begin()
+	w.m.compacting = true
+	w.m.input.SetValue("then run the tests")
+	w.m.submit()
+	w.m.submit() // enter again: a fold has no reply to stop, so the ask keeps waiting and the screen says why
+	if !strings.Contains(w.m.log.render(80), "the summary is being written") {
+		t.Errorf("enter during a fold did not say why the ask waits:\n%s", w.m.log.render(80))
+	}
+
+	if _, cmd := w.m.Update(compactDoneMsg{}); cmd == nil || !w.m.running || w.m.compacting {
+		t.Fatal("the ask typed during the fold did not start when the fold ended")
+	}
+	if got := w.m.agent.Waiting(); len(got) != 0 {
+		t.Errorf("the ask is still waiting after the fold ended: %v", got)
+	}
+}

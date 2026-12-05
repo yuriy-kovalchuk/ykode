@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
-	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -34,7 +32,7 @@ var keyGroups = []keyGroup{
 	{"scroll", [][2]string{{"↑ ↓ pgup pgdn", "scroll"}, {"ctrl+u ctrl+d", "half a page"},
 		{"end", "back to the end"}, {"ctrl+r", "commands whole"}}},
 	{"session", [][2]string{{"esc", "stop the run"}, {"ctrl+c", "stop the run, or quit"},
-		{"ctrl+o", "fold the plan"}, {"ctrl+/", "this list"}}},
+		{"ctrl+o", "fold the plan"}, {"ctrl+z", "suspend"}, {"ctrl+/", "this list"}}},
 }
 
 // keyLabels is the column the group names take, the longest name and a space
@@ -56,7 +54,7 @@ func (m *model) bottomArea() string {
 	// a question takes the rows left after the session keeps its least, cutting choices to the screen
 	ask := ""
 	if len(m.pending) > 0 {
-		ask = m.question(m.height - topRows - minTranscriptRows - len(rows) - under)
+		ask = m.modelQuestion(m.height - topRows - minTranscriptRows - len(rows) - under)
 		under += lipgloss.Height(ask)
 	}
 	rows = append(rows, m.suggestRows(m.height-len(rows)-under-topRows-minTranscriptRows)...)
@@ -74,7 +72,7 @@ func (m *model) bottomArea() string {
 
 const (
 	waitingMark = "… " // an ask that has not reached the model yet
-	waitingLead = "waits for the next round-trip: "
+	waitingLead = "waits for the next round-trip (enter sends now): "
 )
 
 // waitingRows keep what was typed into a running turn, where a transcript notice would scroll off
@@ -91,125 +89,7 @@ func (m *model) waitingRows() []string {
 const (
 	blankRowsBelow = 2 // the gap under the box and the one under the report
 	askBar         = "▎ "
-	askPreview     = 6  // lines of what a call would write or run that the question shows
-	askChange      = 16 // rows of an edit the question shows: it sits above the prompt, which has to stay on the screen
 )
-
-// question is what a run waits on above the input, and the run is blocked until it is answered
-func (m *model) question(screenRows int) string {
-	if m.awaitingWords() {
-		return m.modelQuestion(screenRows)
-	}
-	q := m.pending[0]
-	room := max(m.width-lipgloss.Width(askBar)-2, 10)
-	var lines []string
-	if q.tool == "" {
-		lines = append(lines, styleWarn.Render("⚠ ")+oneLine(q.text, room))
-	} else {
-		lines = append(lines, styleWarn.Render("⚠ ")+styleBold.Render(q.tool)+styleDim.Render("  allow this call?"))
-		if what := described(q.tool, q.args, m.root); what != "" {
-			lines = append(lines, cutToWidth(what, room))
-		}
-		if change := askedChange(q.tool, q.args); change != "" {
-			lines = append(lines, changeRows(change, askChange, room)...) // an edit is asked about as the change it is
-		}
-		for _, line := range askBody(q.tool, q.args, room) {
-			lines = append(lines, styleDim.Render("┊ ")+styleDim.Render(line))
-		}
-	}
-	if len(q.target) > 0 {
-		lines = append(lines, styleWarn.Render(cutToWidth("outside the project: "+strings.Join(q.target, ", "), room)))
-	}
-	answers := styleKey.Render("y") + styleDim.Render(" yes · ") + styleKey.Render("a") + styleDim.Render(" always · ") +
-		styleKey.Render("n") + styleDim.Render(" no")
-	if len(m.pending) > 1 {
-		answers += styleDim.Render(fmt.Sprintf(" · %d more waiting", len(m.pending)-1))
-	}
-	lines = append(lines, answers)
-	bar := styleWarn.Render(askBar)
-	for i, line := range lines {
-		lines[i] = bar + line
-	}
-	return strings.Join(lines, "\n")
-}
-
-// askBody is the part of a call the head squashes: a file's first lines, or the whole command
-func askBody(tool, args string, width int) []string {
-	var in struct {
-		Content string `json:"content"`
-		Command string `json:"command"`
-	}
-	if json.Unmarshal([]byte(args), &in) != nil {
-		return nil
-	}
-	var text string
-	switch tool {
-	case "write_file":
-		text = in.Content
-	case "exec_command":
-		if !strings.Contains(strings.TrimSpace(in.Command), "\n") {
-			return nil // the head already says a one line command whole
-		}
-		text = in.Command
-	default:
-		return nil
-	}
-	all := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	rows := make([]string, 0, askPreview+1)
-	for _, line := range all[:min(len(all), askPreview)] {
-		rows = append(rows, cutToWidth(diffText(line), width-2))
-	}
-	if len(all) > askPreview {
-		rows = append(rows, fmt.Sprintf("… %d more lines", len(all)-askPreview))
-	}
-	return rows
-}
-
-// askedChange is an edit's out and in read from its arguments, before the file has line numbers
-func askedChange(tool, args string) string {
-	if tool != "edit_file" {
-		return ""
-	}
-	type edit struct {
-		OldText   string  `json:"old_text"`
-		NewText   *string `json:"new_text"`
-		OldString string  `json:"old_string"`
-		NewString *string `json:"new_string"`
-	}
-	var in struct {
-		edit
-		Edits []edit `json:"edits"`
-	}
-	if json.Unmarshal([]byte(args), &in) != nil {
-		return ""
-	}
-	var change strings.Builder
-	for _, e := range append([]edit{in.edit}, in.Edits...) {
-		went, came := e.OldText+e.OldString, ""
-		for _, text := range []*string{e.NewText, e.NewString} {
-			if text != nil {
-				came += *text
-			}
-		}
-		if went == "" && came == "" {
-			continue
-		}
-		change.WriteString("@@\n") // each edit is its own place in the file
-		writeSide(&change, "-", went)
-		writeSide(&change, "+", came)
-	}
-	return change.String()
-}
-
-// writeSide writes one side of an edit as the lines of a change.
-func writeSide(change *strings.Builder, sign, text string) {
-	if text == "" {
-		return
-	}
-	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
-		change.WriteString(sign + line + "\n")
-	}
-}
 
 // promptLines is the input in its card, the mark on the first line; the edge marks the scroll
 func (m *model) promptLines() string {

@@ -99,8 +99,13 @@ func TestChatStreamReportsBrokenChunksAndServerErrors(t *testing.T) {
 func TestChatStreamRefusesAnOverlongLine(t *testing.T) {
 	// a data line over maxLineBytes must surface as an error, not a silently truncated message
 	c, _ := streamServer(t, frame(`{"choices":[{"delta":{"content":"`+strings.Repeat("x", maxLineBytes+16)+`"}}]}`))
-	if _, _, err := collect(t, c); err == nil || !strings.Contains(err.Error(), "read stream") {
+	_, _, err := collect(t, c)
+	if err == nil || !strings.Contains(err.Error(), "read stream") {
 		t.Fatalf("error = %v", err)
+	}
+	// "token too long" from the scanner says nothing; the line's size is what the user can act on
+	if !strings.Contains(err.Error(), fmt.Sprintf("over %d MiB", maxLineBytes>>20)) {
+		t.Errorf("error = %v, want it to name the line size ykode refuses", err)
 	}
 }
 

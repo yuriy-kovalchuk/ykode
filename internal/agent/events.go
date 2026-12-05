@@ -14,7 +14,6 @@ const (
 	ToolEnd                    // a tool returned text
 	ToolFail                   // a tool or the user rejected it
 	Notice                     // something the run did that is not a tool: trim, nudge, cut-off
-	Confirm                    // the run is waiting for a decision
 	ToolDraft                  // a piece of a tool call still being written, Call says which
 	Progress                   // the server's speeds while a reply streams, in Stats
 	Steered                    // an ask typed mid-run joined the conversation, Text holds it
@@ -41,8 +40,6 @@ func (k EventKind) String() string {
 		return "tool_fail"
 	case Notice:
 		return "notice"
-	case Confirm:
-		return "confirm"
 	case ToolDraft:
 		return "tool_draft"
 	case Progress:
@@ -67,24 +64,14 @@ type Event struct {
 	Args    string
 	Text    string
 	Change  string   // on a ToolEnd that changed a file: the whole change, for a screen; Text holds the model's short one
-	Target  []string // paths outside the project root, on a Confirm event
 	Options []string // on an Ask: the choices the model would act on, in the order to show
 	Stats   Stats
 	Call    int // on a ToolDraft: which call of the reply, as the server numbers them
 }
 
-// Decision answers a Confirm event.
-type Decision int
-
-const (
-	Refuse Decision = iota
-	Allow
-	AllowAlways // yes, and remember it: the same tool or command prefix goes unasked from now on
-)
-
-// Sink receives every event of a run; the agent prints nothing itself. Its reply is used for Confirm only.
+// Sink receives every event of a run; the agent prints nothing itself.
 type Sink interface {
-	Emit(Event) Decision
+	Emit(Event)
 }
 
 // Asker answers the model's own question in words, and answers nothing once ctx is done
@@ -92,10 +79,10 @@ type Asker interface {
 	Ask(ctx context.Context, ev Event) string
 }
 
-// nullSink discards a run and refuses anything it is asked about.
+// nullSink discards a run.
 type nullSink struct{}
 
-func (nullSink) Emit(Event) Decision { return Refuse }
+func (nullSink) Emit(Event) {}
 
 // Stats summarises one model round-trip for the user.
 type Stats struct {

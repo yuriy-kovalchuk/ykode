@@ -20,13 +20,11 @@ type Options struct {
 	ThinkingBudget   int          // tokens the thinking phase may take; 0 leaves it what the reply can spare
 	Thinking         llm.Sampling // sent while the model thinks
 	NoThink          llm.Sampling // sent with thinking off; Qwen's cards recommend different values
-	AssumeYes        bool
 	Instructions     string       // what the project's AGENTS.md / CLAUDE.md said
 	MaxResult        int          // byte cap on one tool result; 0 means the tools' own default
 	Session          *session.Log // append-only copy of the conversation, for --continue
 	Root             string       // the project root, recorded with every call
 	Vision           bool         // the model in use reads images, so a picture read from a file is worth sending
-	Allow            []string     // what never to ask about: a tool name, or "exec:go test"
 	Disabled         []string     // tools the model is never offered, taken out before the first request
 	Plan             *tools.Plan  // the steps of a long task: the model writes them, a front end shows them
 	// Cards are the per-model sampling a settings file gave, so a switch does not keep old numbers

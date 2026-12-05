@@ -47,23 +47,8 @@ func (h *Hub) close() {
 // wakeMsg tells the screen the hub holds something for it.
 type wakeMsg struct{}
 
-// Emit forwards one event; only Confirm cares about what comes back.
-func (h *Hub) Emit(ev agent.Event) agent.Decision {
-	if ev.Kind != agent.Confirm {
-		h.post(eventMsg{ev: ev})
-		return agent.Allow
-	}
-	reply := make(chan agent.Decision, 1)
-	if !h.post(confirmMsg{ev: ev, reply: reply}) {
-		return agent.Refuse // nothing on screen to answer
-	}
-	select {
-	case decision := <-reply:
-		return decision
-	case <-h.done:
-		return agent.Refuse // the screen left with the question still on it
-	}
-}
+// Emit forwards one event.
+func (h *Hub) Emit(ev agent.Event) { h.post(eventMsg{ev: ev}) }
 
 // Ask forwards the model's question and waits for words; no screen or a cancel answers nothing
 func (h *Hub) Ask(ctx context.Context, ev agent.Event) string {

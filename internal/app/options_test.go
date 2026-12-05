@@ -9,7 +9,7 @@ import (
 
 func TestEveryRunGetsTheSamePlanAndSettings(t *testing.T) {
 	cfg := config.Config{MaxTurns: 9, MaxTokens: 512, SafetyMargin: 99, ThinkingLevel: "medium",
-		ReadLines: 40, Root: "/work/p", Allow: []string{"edit_file"}}
+		ReadLines: 40, Root: "/work/p"}
 	toolOpts, agentOpts := Options(cfg, "m", 8000)
 
 	if toolOpts.Plan == nil || toolOpts.Plan != agentOpts.Plan {
@@ -19,7 +19,7 @@ func TestEveryRunGetsTheSamePlanAndSettings(t *testing.T) {
 		t.Errorf("tool options = %+v", toolOpts)
 	}
 	if agentOpts.MaxTurns != 9 || agentOpts.SafetyMargin != 99 || agentOpts.CtxSize != 8000 ||
-		agentOpts.Root != "/work/p" || len(agentOpts.Allow) != 1 {
+		agentOpts.Root != "/work/p" {
 		t.Errorf("agent options = %+v", agentOpts)
 	}
 	if toolOpts.MaxResultBytes != agentOpts.MaxResult || agentOpts.MaxResult != tools.ResultBytesFor(8000) {

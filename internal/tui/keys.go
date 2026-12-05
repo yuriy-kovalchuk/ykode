@@ -2,8 +2,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 )
 
 // handleKey sends a key or a paste to its owner: question, session keys, scrolling, then the box
@@ -13,10 +11,6 @@ func (m *model) handleKey(msg tea.Msg) (tea.Model, tea.Cmd) {
 		key = press.String()
 	}
 	switch {
-	case len(m.pending) > 0 && !m.awaitingWords():
-		m.answer(key) // a call to allow or refuse answers itself: y, a, n
-		m.refresh()
-		return m, nil
 	case key == "enter":
 		m.suggest = nil
 		if m.awaitingWords() {
@@ -43,18 +37,6 @@ func (m *model) handleKey(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.fitInput() // after the suggestions: the box is sized against the rows the bottom will hold
 	m.layout()
 	return m, cmd
-}
-
-// answer is a key pressed while a question waits: only the three answers count, and n is the default.
-func (m *model) answer(key string) {
-	switch key {
-	case "y", "Y":
-		m.reply(agent.Allow)
-	case "a", "A":
-		m.reply(agent.AllowAlways)
-	case "n", "N", "esc", "enter", "ctrl+c":
-		m.reply(agent.Refuse)
-	}
 }
 
 // sessionKey handles the keys acting on the session, not the text; the bool says it was one
@@ -162,15 +144,6 @@ func (m *model) walkHistory(older bool) {
 	}
 	m.histIdx = len(m.history)
 	m.input.SetValue(m.unsent)
-}
-
-// reply answers the question on the screen; the run that asked it is blocked until then.
-func (m *model) reply(d agent.Decision) {
-	if len(m.pending) == 0 {
-		return
-	}
-	m.pending[0].reply <- d
-	m.pending = m.pending[1:]
 }
 
 // pageRows is how many rows one page takes: the rows the session has room for, or half of them.
