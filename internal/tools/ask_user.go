@@ -92,7 +92,7 @@ func cleanOptions(in []string) []string {
 
 // choiceShape words an ask call for a row: the question, and how many choices come with it.
 func choiceShape(in askInput) string {
-	question := oneLine(in.Question, describeChars)
+	question := verbatimLine(in.Question, describeChars)
 	if n := len(cleanOptions(in.Options)); n > 0 {
 		return fmt.Sprintf("%s · %d choices", question, n)
 	}

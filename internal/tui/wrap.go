@@ -9,8 +9,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// oneLine flattens text to a row of at most max columns, where CJK and emoji take two
-func oneLine(text string, max int) string {
+// screenRow flattens text to a row of at most max columns, where CJK and emoji take two
+func screenRow(text string, max int) string {
 	return cutToWidth(strings.Join(strings.Fields(text), " "), max)
 }
 
@@ -119,8 +119,6 @@ func cutWide(word string, width int) []string {
 
 // wrapKept breaks only where it must, so a table keeps its columns, re-flowing under its indent
 var labelHang = 14 // a label this short keeps its value lined up when the row carries on
-
-//x // a label this short keeps its value lined up when the row has to carry on
 
 func wrapKept(text string, width int) []string {
 	var rows []string

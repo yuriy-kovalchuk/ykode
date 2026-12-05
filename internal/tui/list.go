@@ -274,7 +274,7 @@ func (c *chooser) line(r listRow, on bool, width int) string {
 		head += " " + styleDim.Render(cell.text)
 	}
 	room := max(width-lipgloss.Width(head)-1, listRowMin) // the row's own words take whatever the columns leave
-	return cutToWidth(head+" "+style.Render(oneLine(r.text, room)), width)
+	return cutToWidth(head+" "+style.Render(screenRow(r.text, room)), width)
 }
 
 // pane is what the list knows about the chosen row, cut to the rows the terminal has for it.

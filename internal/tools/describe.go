@@ -35,7 +35,7 @@ func Describe(name, args string) string {
 		return describeWith(args, func(in struct {
 			Command string `json:"command"`
 		}) string {
-			return oneLine(strings.Join(strings.Fields(in.Command), " "), describeChars)
+			return verbatimLine(strings.Join(strings.Fields(in.Command), " "), describeChars)
 		})
 	case "plan":
 		return describeWith(args, planShape)
@@ -100,5 +100,5 @@ func lines(text string) int {
 
 // brief is the fallback for a call this package does not know, or arguments it cannot read.
 func brief(args string) string {
-	return oneLine(strings.Join(strings.Fields(args), " "), describeChars)
+	return verbatimLine(strings.Join(strings.Fields(args), " "), describeChars)
 }

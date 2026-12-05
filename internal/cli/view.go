@@ -77,9 +77,9 @@ func (v *View) Emit(ev agent.Event) {
 			ev.Stats.PrefillTokSec, ev.Stats.DecodeTokSec, ev.Stats.FinishReason)
 	case agent.ToolStart:
 		v.endThinking()
-		v.say("  -> %s %s\n", ev.Tool, flat(ev.Args))
+		v.say("  -> %s %s\n", ev.Tool, logLine(ev.Args))
 	case agent.ToolEnd:
-		v.say("  <- %s %s\n", ev.Tool, flat(ev.Text))
+		v.say("  <- %s %s\n", ev.Tool, logLine(ev.Text))
 	case agent.ToolFail:
 		v.say("  !! %s: %s\n", ev.Tool, ev.Text)
 	case agent.Summary:
@@ -142,8 +142,8 @@ func isTerminal(w io.Writer) bool {
 	return file.Name() != os.DevNull
 }
 
-// flat puts a call or its result on one short line: the line log is read as a list, not as a document.
-func flat(s string) string {
+// logLine puts a call or its result on one short line: the line log is read as a list, not as a document.
+func logLine(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > 200 {
 		return string(r[:200]) + "..."

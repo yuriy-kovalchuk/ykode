@@ -100,7 +100,7 @@ func (t *transcript) showWhole(whole bool) {
 
 // failed ends a call that did not run, landing the failure on the row already waiting
 func (t *transcript) failed(name, args, why string) {
-	c := call{note: oneLine(why, noticeChars), tail: lastLines(why, tailKept), full: fullCommand(name, args)}
+	c := call{note: screenRow(why, noticeChars), tail: lastLines(why, tailKept), full: fullCommand(name, args)}
 	for i := len(t.entries) - 1; i >= 0; i-- {
 		e := &t.entries[i]
 		if e.who == whoTool && e.asked && e.tool == name && (args == "" || e.args == args) {

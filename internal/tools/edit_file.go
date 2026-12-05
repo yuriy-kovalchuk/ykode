@@ -127,7 +127,7 @@ func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error
 		}
 		start, end, fuzzy, err := locate(current, old)
 		if err != nil {
-			return "", fmt.Errorf("edit_file %q: edit %d (%s): %w", in.Path, i+1, oneLine(old, 60), err)
+			return "", fmt.Errorf("edit_file %q: edit %d (%s): %w", in.Path, i+1, verbatimLine(old, 60), err)
 		}
 		if fuzzy {
 			fuzzyUsed++

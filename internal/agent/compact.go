@@ -65,7 +65,7 @@ func (a *Agent) Compact(ctx context.Context) int { return a.fold(ctx, false) }
 // CompactAll is a fold a person asked for: everything older than the newest call goes, whatever its size
 func (a *Agent) CompactAll(ctx context.Context) int { return a.fold(ctx, true) }
 
-// fold replaces older turns with a summary the model writes and frees tokens, everything saying how much is older
+// fold replaces older turns with a summary the model writes; everything folds all of it but the newest call
 func (a *Agent) fold(ctx context.Context, everything bool) int {
 	// a fold rewrites the conversation, so it owns the run unless a turn already owns it
 	if owns := a.turnRunning.CompareAndSwap(false, true); owns {
@@ -139,8 +139,7 @@ func (a *Agent) canCompact() bool {
 	return callBlocks(a.history) >= 2
 }
 
-// compactCut picks where the kept part starts, never between a call and its replies.
-// everything is a fold a person asked for, which keeps the newest call only and no room besides.
+// compactCut picks where the kept part starts, never between a call and its replies
 func (a *Agent) compactCut(everything bool) (start, task int) {
 	var blocks []int
 	for i, m := range a.history {

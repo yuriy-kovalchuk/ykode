@@ -79,7 +79,7 @@ func (p *Plan) Run(_ context.Context, args json.RawMessage) (string, error) {
 	}
 	p.set(steps)
 	report := p.Report()
-	if written := len(cleanSteps(in.Steps[:min(len(in.Steps), maxPlanSteps)])); len(in.Steps) > maxPlanSteps && written == maxPlanSteps {
+	if len(in.Steps) > maxPlanSteps && capCut(in.Steps) {
 		// said, not done quietly: a model that believes it has fifteen steps marks ones the plan never held
 		report += fmt.Sprintf("\n(a plan holds %d steps: the %d after those were left out. Fold steps together if the rest matter.)",
 			maxPlanSteps, len(in.Steps)-maxPlanSteps)
@@ -90,11 +90,16 @@ func (p *Plan) Run(_ context.Context, args json.RawMessage) (string, error) {
 	return report, nil
 }
 
+// capCut says the cap, not a blank step among the first twelve, is what left steps out
+func capCut(sent []PlanStep) bool {
+	return len(cleanSteps(sent[:maxPlanSteps])) == maxPlanSteps
+}
+
 // cleanSteps is the list as kept: one line each, empty steps dropped, no more than a screen holds
 func cleanSteps(in []PlanStep) []PlanStep {
 	steps := make([]PlanStep, 0, min(len(in), maxPlanSteps))
 	for _, s := range in {
-		text := oneLine(s.Text, planStepChars)
+		text := verbatimLine(s.Text, planStepChars)
 		if text == "" {
 			continue
 		}
@@ -240,7 +245,7 @@ func planShape(in planInput) string {
 			done++
 		case PlanActive:
 			if active == "" {
-				active = oneLine(s.Text, 40)
+				active = verbatimLine(s.Text, 40)
 			}
 		}
 	}

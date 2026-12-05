@@ -65,7 +65,7 @@ func (m *model) bottomArea() string {
 	s := m.status()
 	rows = append(rows, sessionLine(s), statusLine(s))
 	if m.err != "" {
-		rows = append(rows, styleBad.Render(oneLine(m.err, max(m.width-2, 1))))
+		rows = append(rows, styleBad.Render(screenRow(m.err, max(m.width-2, 1))))
 	}
 	return strings.Join(append(rows, bottomGap), "\n")
 }
@@ -80,7 +80,7 @@ func (m *model) waitingRows() []string {
 	var rows []string
 	for _, ask := range m.agent.Waiting() {
 		room := m.width - lipgloss.Width("  "+waitingMark+waitingLead) - 2
-		rows = append(rows, "  "+styleDim.Render(waitingMark+waitingLead)+oneLine(ask, max(room, 1)))
+		rows = append(rows, "  "+styleDim.Render(waitingMark+waitingLead)+screenRow(ask, max(room, 1)))
 	}
 	return rows
 }

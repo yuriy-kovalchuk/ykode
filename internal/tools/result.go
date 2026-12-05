@@ -93,8 +93,8 @@ func clampLimit(limit, def, upper int) int {
 	return clamp(limit, 1, upper)
 }
 
-// oneLine trims the end of a line and cuts it when long, keeping output scannable.
-func oneLine(s string, maxChars int) string {
+// verbatimLine trims the end of a line and cuts it when long, keeping the text as it was written
+func verbatimLine(s string, maxChars int) string {
 	s = strings.TrimRight(s, " \t\r") // leading tabs stay: a line copied from here becomes edit_file's old_text
 	if len(s) > maxChars {
 		return cutUTF8(s, maxChars) + " […cut]"
