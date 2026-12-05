@@ -59,7 +59,7 @@ func (r *recorder) lastAnswer() string {
 func flat(s string, maxChars int) string {
 	s = strings.Join(strings.Fields(strings.ReplaceAll(s, "\n", " ")), " ")
 	if len(s) > maxChars {
-		return s[:maxChars] + "…"
+		return cutAt(s, maxChars) + "…"
 	}
 	return s
 }
