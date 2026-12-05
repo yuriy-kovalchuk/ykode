@@ -81,10 +81,11 @@ func TestSettingsListsEveryKnobAndWhatWasChanged(t *testing.T) {
 
 // one knob explained: what it is for, what it is now, what it would be, its choices, how to change it
 func TestOneKnobIsExplainedRatherThanListed(t *testing.T) {
+	settingsHome(t, "")
 	m := settingsModel(t)
 	out := stripCodes(m.settings("/settings thinking_level"))
 	for _, want := range []string{
-		"how deeply the model thinks", "now medium · default high · from file",
+		"how deeply the model thinks", "now medium · default high · from default",
 		"choices: off, minimal, low, medium, high, xhigh, max", "change it: on the screen a bare /settings opens",
 	} {
 		if !strings.Contains(out, want) {
