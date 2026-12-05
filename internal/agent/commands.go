@@ -123,7 +123,7 @@ func (a *Agent) Command(ctx context.Context, line string) (text string, quit boo
 	case "/usage":
 		return UsageLine(a.Usage(), a.CtxSize()) + "\n", false, nil
 	case "/compact":
-		return CompactReport(a.Compact(ctx)), false, nil
+		return CompactReport(a.CompactAll(ctx)), false, nil
 	case "/sessions":
 		return a.Sessions(sessionsLimit), false, nil
 	case "/plan":

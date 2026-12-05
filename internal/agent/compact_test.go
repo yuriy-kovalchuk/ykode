@@ -32,7 +32,7 @@ func TestAFoldSendsTheConversationItSummarises(t *testing.T) {
 	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c3", "read_file", `{"path":"inner.txt"}`)}})
 	a.add(llm.Message{Role: "tool", ToolCallID: "c3", CallID: "c3", Name: "read_file", Content: strings.Repeat("w", 4000)})
 	before := append([]llm.Message(nil), a.history...)
-	start, _ := a.compactCut()
+	start, _ := a.compactCut(false)
 
 	a.prepareTurn(ctx, 1) // the pressure arrives here, and the fold is the one thing that answers it
 
@@ -417,6 +417,74 @@ func TestAFoldThatWasNotNeededSaysSo(t *testing.T) {
 	}
 }
 
+// a fold a person asked for takes everything older than the newest call, however small the conversation is
+func TestAFoldAskedForTakesEverythingOlderThanTheNewestCall(t *testing.T) {
+	stub := &stubServer{scripts: []string{
+		sse("", "## Goal\nread two files\n## Next steps\none\n", "", nil, "stop"),
+	}}
+	sink := &captureSink{}
+	// the room a fold must leave is a fifth of the window, far more than this conversation holds
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, KeepRecentTokens: KeepRecentTokens(20000)}, sink, t.TempDir())
+	defer done()
+	call := func(id string) llm.ToolCall {
+		return llm.ToolCall{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a.go"}`)}}
+	}
+	a.add(llm.Message{Role: "user", Content: "read both files"})
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c1")}})
+	a.add(llm.Message{Role: "tool", ToolCallID: "c1", CallID: "c1", Name: "read_file",
+		Content: strings.Repeat("a line of the file that was read\n", 150)})
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call("c2")}})
+	a.add(llm.Message{Role: "tool", ToolCallID: "c2", CallID: "c2", Name: "read_file", Content: "the second file"})
+
+	if freed := a.Compact(context.Background()); freed != 0 {
+		t.Errorf("the run's own fold freed %d tokens of a conversation smaller than the room it keeps", freed)
+	}
+	if !sink.noticed("too little older work to fold") {
+		t.Fatalf("the run's own fold did not say why it folded nothing: %v", sink.kinds())
+	}
+	messages := len(a.history)
+
+	if freed := a.CompactAll(context.Background()); freed <= 0 {
+		t.Errorf("a fold asked for freed %d tokens", freed)
+	}
+	if len(a.history) >= messages {
+		t.Errorf("a fold asked for left the conversation at %d messages, want fewer than %d", len(a.history), messages)
+	}
+	if len(stub.requests) != 1 {
+		t.Errorf("a fold asked for was sent in %d requests, want the one that wrote the summary", len(stub.requests))
+	}
+	recap := a.history[1].Content
+	if !strings.Contains(recap, FoldMark) || !strings.Contains(recap, "## Goal") {
+		t.Errorf("what replaced the older turns is not the recap: %q", oneLine(recap, 120))
+	}
+}
+
+// a fold asked for folds a conversation of one call too, which the run's own fold leaves alone
+func TestAFoldAskedForFoldsASingleCallConversation(t *testing.T) {
+	stub := &stubServer{scripts: []string{
+		sse("", "## Goal\nwhat the file holds\n", "", nil, "stop"),
+	}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, KeepRecentTokens: KeepRecentTokens(20000)},
+		&captureSink{}, t.TempDir())
+	defer done()
+	a.add(llm.Message{Role: "user", Content: "what is in the long file?"})
+	a.add(llm.Message{Role: "assistant", Content: strings.Repeat("the file holds one thing after another. ", 200)})
+	a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "c1", Type: "function",
+		Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a.go"}`)}}}})
+	a.add(llm.Message{Role: "tool", ToolCallID: "c1", CallID: "c1", Name: "read_file", Content: "the one thing"})
+
+	if freed := a.Compact(context.Background()); freed != 0 {
+		t.Errorf("the run's own fold freed %d tokens of a conversation with one call", freed)
+	}
+	if freed := a.CompactAll(context.Background()); freed <= 0 {
+		t.Errorf("a fold asked for of a conversation with one call freed %d tokens", freed)
+	}
+	if len(a.history) != 4 {
+		t.Errorf("the conversation is %d messages after a fold asked for, want the system prompt, the recap and the call it kept", len(a.history))
+	}
+}
+
 // a fold belongs to the saved conversation too: a resume starts from the recap, not the turns
 func TestAFoldReachesTheSavedConversation(t *testing.T) {
 	dir := t.TempDir()
@@ -505,9 +573,9 @@ func TestTheKeptPartReachesBackToTheRoomAskedFor(t *testing.T) {
 			llm.Message{Role: "tool", ToolCallID: id, Name: "read_file", Content: strings.Repeat("x", 4000)})
 	}
 	a := &Agent{history: h, task: "task"}
-	plain, _ := a.compactCut()
+	plain, _ := a.compactCut(false)
 	a.opts.KeepRecentTokens = 7000 // more than the two newest calls hold
-	wide, _ := a.compactCut()
+	wide, _ := a.compactCut(false)
 	if wide == 0 || wide >= plain {
 		t.Fatalf("a room of 7000 tokens kept from %d, the two newest calls from %d", wide, plain)
 	}
@@ -515,7 +583,7 @@ func TestTheKeptPartReachesBackToTheRoomAskedFor(t *testing.T) {
 		t.Errorf("the cut lands on a tool result at %d", wide)
 	}
 	a.opts.KeepRecentTokens = 1 << 20
-	if at, _ := a.compactCut(); at != 0 {
+	if at, _ := a.compactCut(false); at != 0 {
 		t.Errorf("a room bigger than the conversation still cut at %d", at)
 	}
 }

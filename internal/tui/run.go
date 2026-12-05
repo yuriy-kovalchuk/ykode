@@ -165,7 +165,7 @@ func (m *model) compact() tea.Cmd {
 	m.begin()
 	m.compacting = true
 	go func() {
-		m.hub.post(compactDoneMsg{freed: m.agent.Compact(turnCtx)})
+		m.hub.post(compactDoneMsg{freed: m.agent.CompactAll(turnCtx)})
 	}()
 	return m.spin.Tick
 }

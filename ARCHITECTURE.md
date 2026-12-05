@@ -269,6 +269,7 @@ Reading the loop in words:
    `refuseDuringATurn` while it is held. `Compact` does not refuse: it takes `turnRunning` when it is
    free and otherwise runs as part of the turn that holds it, which is how `prepareTurn` and the
    overflow recovery call it. `/compact` typed mid-run is held by the command gate instead (§10).
+   `CompactAll`, the fold a person asked for, differs from `Compact` only in the cut it makes (§7).
 2. **Between round-trips, three things may rearrange the conversation** — your typed asks join it
    (`Steered`), a fold replaces older turns with a summary, and `makeRoom` drops the oldest whole
    units. Never *during* one.
@@ -351,6 +352,7 @@ sequenceDiagram
 
   L->>A: underPressure, canCompact and foldOverdue (never folded, or 6 new call blocks since)
   A->>A: compactCut: keep the newest 2 call blocks<br/>and reach back to KeepRecentTokens, min(20000, window/5)
+  Note over A: /compact calls CompactAll, the same fold with both rules off:<br/>the newest call only, and no room reached back for
   A->>M: history[:start] exactly as last sent + one summary instruction
   Note over A,M: the prefix is byte-identical, so the server's cache covers it.<br/>Thinking off, max_tokens = compactRoom
   M-->>A: a recap in fixed sections (Goal, Constraints, Progress, Decisions, Critical context, Next steps)

@@ -59,15 +59,21 @@ Write the summary now, starting with "## Goal". Do not call a tool.`
 // FoldMark starts the recap a fold leaves behind, so a screen can tell it from what the user typed
 const FoldMark = "[ykode compacted the earlier turns into this summary]"
 
-// Compact replaces older turns with a summary the model writes, keeps the newest calls, and frees tokens
-func (a *Agent) Compact(ctx context.Context) int {
+// Compact folds for the run's own need: it keeps the newest calls and reaches back to the room a fold should leave
+func (a *Agent) Compact(ctx context.Context) int { return a.fold(ctx, false) }
+
+// CompactAll is a fold a person asked for: everything older than the newest call goes, whatever its size
+func (a *Agent) CompactAll(ctx context.Context) int { return a.fold(ctx, true) }
+
+// fold replaces older turns with a summary the model writes and frees tokens, everything saying how much is older
+func (a *Agent) fold(ctx context.Context, everything bool) int {
 	// a fold rewrites the conversation, so it owns the run unless a turn already owns it
 	if owns := a.turnRunning.CompareAndSwap(false, true); owns {
 		defer a.turnRunning.Store(false)
 	}
 	a.sanitizeHistory()
 	before := a.estimateTokens()
-	start, task := a.compactCut()
+	start, task := a.compactCut(everything)
 	if start < 2 {
 		a.compactedAt = callBlocks(a.history) // the next try waits for new work, not for the next turn
 		a.tell("too little older work to fold")
@@ -133,27 +139,29 @@ func (a *Agent) canCompact() bool {
 	return callBlocks(a.history) >= 2
 }
 
-// compactCut picks where the kept part starts, never between a call and its replies
-func (a *Agent) compactCut() (start, task int) {
+// compactCut picks where the kept part starts, never between a call and its replies.
+// everything is a fold a person asked for, which keeps the newest call only and no room besides.
+func (a *Agent) compactCut(everything bool) (start, task int) {
 	var blocks []int
 	for i, m := range a.history {
 		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
 			blocks = append(blocks, i)
 		}
 	}
-	if len(blocks) < 2 {
+	if len(blocks) == 0 || (len(blocks) < 2 && !everything) {
 		return 0, 0
 	}
 	// a small window holds few big calls, so it keeps the newest one: a fold that frees something wins
-	keep := compactKeep
-	if len(blocks) <= compactKeep {
-		keep = 1
+	keep := 1
+	if !everything && len(blocks) > compactKeep {
+		keep = compactKeep
 	}
 	start = blocks[len(blocks)-keep]
 	if first := blocks[0]; first < 2 {
 		return 0, 0
 	}
-	if budget := a.opts.KeepRecentTokens; budget > 0 {
+	// the room asked for is a rule for the run's own fold: a person's fold takes everything older
+	if budget := a.opts.KeepRecentTokens; !everything && budget > 0 {
 		rate := max(a.meter.bytesPerTok, minBytesPerTok)
 		kept := int(float64(historyBytes(a.history[start:])) / rate)
 		reached := kept >= budget

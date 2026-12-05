@@ -19,6 +19,10 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 - **A reply that ends after its thinking is asked to carry on, not sent again unchanged.** The same
   request tended to stall the same way every time; the retry now carries a short note asking for the call
   or the answer the thinking settled on. A resumed session shows that note as a notice, not as an ask.
+- **`/compact` folds whatever is older than the newest call, whatever its size.** The automatic fold keeps
+  its rules — the newest two call blocks and a fifth of the window — because it costs a request and has
+  to be worth it. A fold you ask for has no such floor: a conversation of one call folds too, and one
+  smaller than the room the automatic fold keeps folds instead of saying there is too little to fold.
 - **An open plan the model stops updating is named back to it.** After six rounds of calls with no plan
   call while a step is still open, the newest result ends with a line naming the step the plan is on and
   asking for it to be marked as it finishes; the plan tool's description asks for the same. Models tended
