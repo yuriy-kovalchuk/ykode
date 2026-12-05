@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 )
 
 func TestEveryCommandAnswersSomething(t *testing.T) {
@@ -103,8 +105,8 @@ func TestTheThinkCommandTakesALevel(t *testing.T) {
 	if _, _, err := a.Command(context.Background(), "/think on"); err != nil {
 		t.Fatal(err)
 	}
-	if a.ThinkingLevel() != "medium" {
-		t.Errorf("/think on set %q, want the default depth back", a.ThinkingLevel())
+	if a.ThinkingLevel() != llm.DefaultThinkingLevel {
+		t.Errorf("/think on set %q, want the default depth %q back", a.ThinkingLevel(), llm.DefaultThinkingLevel)
 	}
 }
 

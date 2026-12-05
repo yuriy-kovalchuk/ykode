@@ -19,6 +19,9 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 - **A reply that ends after its thinking is asked to carry on, not sent again unchanged.** The same
   request tended to stall the same way every time; the retry now carries a short note asking for the call
   or the answer the thinking settled on. A resumed session shows that note as a notice, not as an ask.
+- **Thinking runs deeper by default, and no ask has a round-trip limit.** `thinking_level` starts at
+  `high` instead of `medium`, and `max_turns` starts at 0 — no limit — instead of 100. An ask now runs
+  until the model answers; set `max_turns` to a count when you want a runaway stopped.
 - **A stream line is no longer capped below the answer it belongs to.** One `data:` line could hold at most
   1 MiB while a whole response was allowed 8, so a server writing one large tool result on a single line was
   refused. Both are now the same ceiling, and the refusal names it.

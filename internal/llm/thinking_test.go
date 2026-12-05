@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -66,7 +67,10 @@ func TestTheThinkingLevelsAreListedInOrder(t *testing.T) {
 	if levels[0] != "off" || levels[len(levels)-1] != "max" {
 		t.Errorf("levels = %v: want off first and max last", levels)
 	}
-	if DefaultThinkingLevel != "medium" {
-		t.Errorf("default level = %q, want medium, which is what pi runs", DefaultThinkingLevel)
+	if DefaultThinkingLevel != "high" {
+		t.Errorf("default level = %q, want high", DefaultThinkingLevel)
+	}
+	if !slices.Contains(levels, DefaultThinkingLevel) {
+		t.Errorf("the default %q is not one of the levels: %v", DefaultThinkingLevel, levels)
 	}
 }

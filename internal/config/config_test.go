@@ -39,7 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 	want := Config{
 		BaseURL:         defaultBaseURL,
 		Root:            cwd,
-		MaxTurns:        defaultMaxTurns,
+		MaxTurns:        0, // no limit: the ask runs until the model answers
 		MaxTokens:       0, // no cap: the window decides
 		SafetyMargin:    defaultSafety,
 		ThinkingLevel:   defaultThinkingLevel,

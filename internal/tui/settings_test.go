@@ -64,7 +64,7 @@ func TestSettingsListsEveryKnobAndWhatWasChanged(t *testing.T) {
 			t.Errorf("the list is missing %q:\n%s", want, out)
 		}
 	}
-	if line := rowFor(out, "max_turns"); !strings.Contains(line, "was 100 · file") {
+	if line := rowFor(out, "max_turns"); !strings.Contains(line, "was no cap · file") {
 		t.Errorf("a knob someone changed is not marked as changed: %q", line)
 	}
 	// the pointer is not a knob any more: the screen never asks the terminal for it
@@ -84,7 +84,7 @@ func TestOneKnobIsExplainedRatherThanListed(t *testing.T) {
 	m := settingsModel(t)
 	out := stripCodes(m.settings("/settings thinking_level"))
 	for _, want := range []string{
-		"how deeply the model thinks", "now medium · default medium · from default",
+		"how deeply the model thinks", "now medium · default high · from file",
 		"choices: off, minimal, low, medium, high, xhigh, max", "change it: on the screen a bare /settings opens",
 	} {
 		if !strings.Contains(out, want) {
@@ -256,18 +256,18 @@ func TestAChoiceOpensAMenuOfItsOptions(t *testing.T) {
 	openRow(t, m, "thinking_level")
 	m.Update(enter)
 	view := stripCodes(m.render())
-	if !strings.Contains(view, "pick one") || !regexp.MustCompile(`● medium`).MatchString(view) {
+	if !strings.Contains(view, "pick one") || !regexp.MustCompile(`● high`).MatchString(view) {
 		t.Fatalf("no menu with the chosen level marked:\n%s", view)
 	}
 	m.Update(down)
 	m.Update(enter)
-	if m.screen.menu != nil || m.agent.ThinkingLevel() != "high" || !fileHas(t, dir, "thinking_level: high") {
-		t.Errorf("menu open %v, level %q: enter should pick high and close", m.screen.menu != nil, m.agent.ThinkingLevel())
+	if m.screen.menu != nil || m.agent.ThinkingLevel() != "xhigh" || !fileHas(t, dir, "thinking_level: xhigh") {
+		t.Errorf("menu open %v, level %q: enter should pick xhigh and close", m.screen.menu != nil, m.agent.ThinkingLevel())
 	}
 	m.Update(enter)
 	m.Update(down)
 	m.Update(esc)
-	if m.screen.menu != nil || m.agent.ThinkingLevel() != "high" {
+	if m.screen.menu != nil || m.agent.ThinkingLevel() != "xhigh" {
 		t.Error("esc in the menu changed the level or left the menu open")
 	}
 }
@@ -326,7 +326,7 @@ func TestASettingIsResetToItsDefault(t *testing.T) {
 	m := newTestModel()
 	openRow(t, m, "max_turns")
 	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
-	if fileHas(t, dir, "max_turns") || m.cfg.MaxTurns != 100 {
+	if fileHas(t, dir, "max_turns") || m.cfg.MaxTurns != 0 {
 		t.Errorf("r left max_turns at %d:\n%s", m.cfg.MaxTurns, settingsFile(t, dir))
 	}
 	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
@@ -455,11 +455,11 @@ func TestTheThinkingLevelSaysTheEffortWordItSends(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	openRow(t, m, "thinking_level")
-	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort medium") {
+	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort high") {
 		t.Errorf("the level does not say what it sends:\n%s", view)
 	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyRight}) // medium -> high
-	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort high") {
+	m.Update(tea.KeyPressMsg{Code: tea.KeyRight}) // high -> xhigh
+	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort xhigh") {
 		t.Errorf("the word did not follow the level:\n%s", view)
 	}
 	for i := 0; m.cfg.ThinkingLevel != "off" && i < 10; i++ {

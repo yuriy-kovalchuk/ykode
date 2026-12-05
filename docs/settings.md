@@ -20,10 +20,10 @@ typed and checked before it is written. `r` takes any setting back to its defaul
 |---|---|---|
 | `base_url` | `http://127.0.0.1:8080/v1` | the server ykode asks; a first session asks for it |
 | `model` | the first one the server lists | model id |
-| `thinking_level` | `medium` | `off` `minimal` `low` `medium` `high` `xhigh` `max`: how deeply; see [thinking](#thinking) |
+| `thinking_level` | `high` | `off` `minimal` `low` `medium` `high` `xhigh` `max`: how deeply; see [thinking](#thinking) |
 | `thinking_budget` | none | tokens the thinking phase may take; unset leaves it what the reply can spare |
 | `theme` | `auto` | the screen's colours; see [themes](#themes) |
-| `max_turns` | `100` | round-trips one ask may take before it is stopped as runaway |
+| `max_turns` | `0`, no limit | round-trips one ask may take before it is stopped as runaway |
 | `max_tokens` | none | a cap on one reply; unset leaves it the room the window has left |
 | `context.safety_margin` | `4096` | tokens kept free for the reply, never more than a quarter of the window |
 | `stream_idle_sec` | `120` | silence before a stream counts as dead; a cold prompt wants more |
