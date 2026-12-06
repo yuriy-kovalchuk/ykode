@@ -172,6 +172,38 @@ func TestTheServerScreenRunOnItsOwnTakesTheTheme(t *testing.T) {
 	}
 }
 
+// run on its own the box sits in the middle of the terminal, not against its corner
+func TestTheSetupScreenCentresItsBox(t *testing.T) {
+	const width, height = 100, 30
+	m := newSetup(SetupStart{}, (&fakeServer{}).probe)
+	m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+
+	left, right, top, bottom := boxMargins(stripCodes(m.View().Content), width, height)
+	if !evenlySplit(left, right) || !evenlySplit(top, bottom) {
+		t.Errorf("the box is off-centre: %d left, %d right, %d above, %d below", left, right, top, bottom)
+	}
+	if top == 0 || left == 0 {
+		t.Errorf("the box is against the terminal's corner: %d left, %d above", left, top)
+	}
+}
+
+// boxMargins says how many blank columns and rows surround the drawn block
+func boxMargins(frame string, width, height int) (left, right, top, bottom int) {
+	left, right, top, bottom = width, 0, height, 0
+	for y, row := range strings.Split(frame, "\n") {
+		for x, r := range []rune(row) {
+			if strings.TrimSpace(string(r)) == "" {
+				continue
+			}
+			left, right, top, bottom = min(left, x), max(right, x), min(top, y), max(bottom, y)
+		}
+	}
+	return left, width - 1 - right, top, height - 1 - bottom
+}
+
+// evenlySplit says whether two margins are the same, or a cell apart as a floor division leaves them
+func evenlySplit(a, b int) bool { return a-b < 2 && b-a < 2 }
+
 // a URL pasted on the server step lands in the URL box, so it can be connected to
 func TestSetupTakesAPastedURL(t *testing.T) {
 	server := &fakeServer{}
