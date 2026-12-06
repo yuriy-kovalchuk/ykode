@@ -72,6 +72,7 @@ type setupModel struct {
 	found     string // the URL that answered, which may have gained /v1
 	err       string
 	width     int
+	height    int
 	done      bool          // a server and model were chosen
 	closed    bool          // the screen is finished with, chosen or not; a host reads this instead of waiting for the quit
 	altScreen bool          // run on its own it takes the whole terminal; over a session it is only a box
@@ -103,7 +104,7 @@ func (m *setupModel) Init() tea.Cmd { return tea.Batch(textinput.Blink, tea.Requ
 func (m *setupModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
+		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 	case tea.BackgroundColorMsg:
 		if _, named := theme.Named(m.start.Theme); !named {
@@ -194,8 +195,9 @@ var (
 	setupDim   = lipgloss.NewStyle().Faint(true)
 )
 
+// View is the box on the whole terminal, centred as the session centres it over itself
 func (m *setupModel) View() tea.View {
-	v := tea.NewView(m.render())
+	v := tea.NewView(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, m.render()))
 	v.AltScreen = m.altScreen
 	paintTerminal(&v, m.painted)
 	return v
