@@ -210,6 +210,9 @@ type modelsResponse struct {
 		Architecture struct {
 			InputModality []string `json:"input_modalities"` // others, Strata among them, follow the OpenRouter shape
 		} `json:"architecture"`
+		Capabilities *struct {
+			Image bool `json:"image"` // radiance's own list; a parked model answers null
+		} `json:"capabilities"`
 		Status struct {
 			Args []string `json:"args"` // llama.cpp: the server's own command line
 		} `json:"status"`

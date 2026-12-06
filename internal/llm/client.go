@@ -128,7 +128,7 @@ func (c *Client) Models(ctx context.Context) ([]ModelInfo, error) {
 		}
 		// a server that thought about what it feeds the model says so; llama.cpp says only that it has a projector
 		info.Vision = takesImages(m.Meta.InputModality) || takesImages(m.Architecture.InputModality) ||
-			hasFlag(m.Status.Args, "--mmproj")
+			hasFlag(m.Status.Args, "--mmproj") || (m.Capabilities != nil && m.Capabilities.Image)
 		models = append(models, info)
 	}
 	if len(models) == 0 {

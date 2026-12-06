@@ -166,6 +166,9 @@ func TestModelsSayWhetherTheyTakeImages(t *testing.T) {
 		  {"id":"architecture","architecture":{"input_modalities":["text","image"]},"meta":{"n_ctx":256000}},
 		  {"id":"architecture-text","architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
 		  {"id":"projector","status":{"args":["llama-server","--mmproj","mmproj.gguf","-m","x.gguf"]}},
+		  {"id":"radiance","capabilities":{"image":true,"audio":false}},
+		  {"id":"radiance-parked","capabilities":null},
+		  {"id":"radiance-text","capabilities":{"image":false}},
 		  {"id":"no-projector","status":{"args":["llama-server","-m","x.gguf"]}},
 		  {"id":"says-text","meta":{"input_modalities":["text"]}}]}`)
 	}))
@@ -180,7 +183,8 @@ func TestModelsSayWhetherTheyTakeImages(t *testing.T) {
 		seen[m.ID] = m.Vision
 	}
 	want := map[string]bool{"declared": true, "architecture": true, "architecture-text": false,
-		"projector": true, "no-projector": false, "says-text": false}
+		"projector": true, "radiance": true, "radiance-parked": false, "radiance-text": false,
+		"no-projector": false, "says-text": false}
 	for id, expect := range want {
 		if got, ok := seen[id]; got != expect || !ok {
 			t.Errorf("%s vision = %v (present: %v), want %v", id, got, ok, expect)
