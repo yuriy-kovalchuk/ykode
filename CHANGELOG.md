@@ -7,6 +7,8 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-06
+
 ### Fixed
 
 - **The first-run setup screen is centred.** Run on its own it drew its box against the terminal's
@@ -158,7 +160,8 @@ written in Go as a learning project.
 - **One static binary** for Linux (amd64, arm64) and macOS (arm64), with `SHA256SUMS` and cosign
   signatures on every release.
 
-[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.3
 [0.1.2]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.2
 [0.1.1]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.1
 [0.1.0]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.0
