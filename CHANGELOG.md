@@ -7,6 +7,8 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-13
+
 ### Fixed
 
 - **A fold no longer keeps a summary cut off at its token cap.** The summary was capped at 1,500 tokens,
@@ -169,7 +171,8 @@ written in Go as a learning project.
 - **One static binary** for Linux (amd64, arm64) and macOS (arm64), with `SHA256SUMS` and cosign
   signatures on every release.
 
-[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.4
 [0.1.3]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.3
 [0.1.2]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.2
 [0.1.1]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.1
