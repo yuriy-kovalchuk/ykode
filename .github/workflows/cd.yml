@@ -56,7 +56,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4" # same pin as ci.yml
+          go-version: "1.27.5" # same pin as ci.yml
           cache: true
 
       # VERSION is named rather than left to git describe, so the stamp `ykode --version` prints and

@@ -39,11 +39,11 @@ jobs:
         with:
           # Pinned to a patch, not "1.27": setup-go runs with GOTOOLCHAIN=local, so the toolchain
           # installed here is the standard library govulncheck judges, and a floating minor is just
-          # whatever the runner image happens to carry — go1.27.3, the release before this one, still
-          # carries GO-2026-6859, the net/http header race this program's HTTP client reaches. Keep
-          # this at or above go.mod's go directive, and keep golangci-lint built with at least this
-          # Go — it refuses modules newer than its own build.
-          go-version: "1.27.4"
+          # whatever the runner image happens to carry — go1.27.4, the release before this one, still
+          # carries four stdlib findings 1.27.5 fixes, which this program's HTTP client and its JSON
+          # decoding both reach. Keep this at or above go.mod's go directive, and keep golangci-lint
+          # built with at least this Go — it refuses modules newer than its own build.
+          go-version: "1.27.5"
           cache: true
 
       # ykode's own lint target skips golangci-lint when it is missing, so the gate would pass
