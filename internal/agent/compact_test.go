@@ -968,3 +968,95 @@ func lastAsked(t *testing.T, stub *stubServer) string {
 	messages := stub.lastRequest(t)["messages"].([]any)
 	return messages[len(messages)-1].(map[string]any)["content"].(string)
 }
+
+// a summary that stopped at the token cap has lost its last sections, so it never replaces the turns
+func TestASummaryCutOffAtTheTokenCapIsNotKept(t *testing.T) {
+	cut := sse("", "## Goal\nread the file\n## Progress\n### Done\n- read a.g", "", nil, finishLength)
+	stub := &stubServer{scripts: []string{cut, cut}}
+	sink := &captureSink{}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, ThinkingLevel: "high"}, sink, t.TempDir())
+	defer done()
+	a.add(llm.Message{Role: "user", Content: "read it"})
+	for _, id := range []string{"c1", "c2"} {
+		a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a.go"}`)}}}})
+		a.add(llm.Message{Role: "tool", ToolCallID: id, CallID: id, Name: "read_file",
+			Content: strings.Repeat("a line of the file that was read\n", 40)})
+	}
+	before := dump(a.history)
+
+	if freed := a.CompactAll(context.Background(), ""); freed != 0 {
+		t.Errorf("a fold whose summary was cut off freed %d tokens, want 0", freed)
+	}
+	if dump(a.history) != before {
+		t.Errorf("a cut-off summary replaced the turns:\n%s", dump(a.history))
+	}
+	if len(stub.requests) != 2 {
+		t.Errorf("the summary was asked for %d times, want once more after the cut", len(stub.requests))
+	}
+	if !sink.noticed("cut off") {
+		t.Error("the refused fold does not say the summary was cut off")
+	}
+}
+
+// a first summary cut short is asked again with thinking off, which hands its room back to the text
+func TestACutSummaryIsAskedAgainWithThinkingOff(t *testing.T) {
+	stub := &stubServer{scripts: []string{
+		sse("", "## Goal\nread the fi", "", nil, finishLength),
+		sse("", "## Goal\nread the file\n## Next steps\n1. none", "", nil, "stop"),
+	}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 20000, ThinkingLevel: "high"}, &captureSink{}, t.TempDir())
+	defer done()
+	folded(t, a, "")
+
+	if !thinkingOff(stub.lastRequest(t)) {
+		t.Errorf("the second ask kept thinking on: %v", stub.lastRequest(t)["chat_template_kwargs"])
+	}
+	if recap := a.history[1].Content; !strings.Contains(recap, "## Next steps") {
+		t.Errorf("the kept recap is not the whole second summary:\n%s", recap)
+	}
+}
+
+// the summary is not held to a fixed size: it gets every token the window has left, as a turn's reply does
+func TestTheFoldGivesTheSummaryTheRoomTheWindowHasLeft(t *testing.T) {
+	stub := &stubServer{scripts: []string{sse("", "## Goal\nread the file\n", "", nil, "stop")}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 400000, SafetyMargin: 16000}, &captureSink{}, t.TempDir())
+	defer done()
+	folded(t, a, "")
+
+	asked, ok := stub.lastRequest(t)["max_tokens"].(float64)
+	if !ok {
+		t.Fatal("the fold sent no max_tokens in a known window")
+	}
+	if int(asked) <= compactMinTokens || int(asked) < a.compactRoom() {
+		t.Errorf("the summary may cost %d tokens, want the room the window has left", int(asked))
+	}
+	if int(asked) > a.usable() {
+		t.Errorf("the summary may cost %d tokens, more than the %d a request may fill", int(asked), a.usable())
+	}
+}
+
+// thinking shares the summary's tokens, so its cap leaves the room a fold keeps for the text
+func TestTheFoldsThinkingLeavesTheSummaryItsRoom(t *testing.T) {
+	for _, budget := range []int{0, 2000} {
+		stub := &stubServer{scripts: []string{sse("", "## Goal\nread the file\n", "", nil, "stop")}}
+		a, done := newAgentIn(t, stub, Options{CtxSize: 400000, ThinkingLevel: "high", ThinkingBudget: budget},
+			&captureSink{}, t.TempDir())
+		folded(t, a, "")
+		done()
+
+		ask := stub.lastRequest(t)
+		room, _ := ask["max_tokens"].(float64)
+		thinking, ok := ask["thinking_budget_tokens"].(float64)
+		if !ok || thinking <= 0 {
+			t.Fatalf("budget %d: the fold's thinking had no cap: %v", budget, ask["thinking_budget_tokens"])
+		}
+		if want := int(room) - a.compactRoom(); int(thinking) > want {
+			t.Errorf("budget %d: thinking may take %d of %d tokens, leaving the summary less than %d",
+				budget, int(thinking), int(room), a.compactRoom())
+		}
+		if budget > 0 && int(thinking) > budget {
+			t.Errorf("the fold's thinking cap %d is past the %d the settings ask for", int(thinking), budget)
+		}
+	}
+}

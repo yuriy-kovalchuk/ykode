@@ -51,8 +51,9 @@ Rules:
 - If the conversation above begins with an earlier summary, update it instead of starting over: keep what is still true, move finished work to Done, drop what no longer matters, add what changed since.
 
 Write the summary now, starting with "## Goal". Do not call a tool.`
-	compactMaxTokens = 1500 // room for the sections above; a bigger room also refuses the fold in a tight window
-	maxListedFiles   = 60   // files one list names; the newest win
+	compactMinTokens = 1500  // the least room a fold keeps for the summary, the old cap that cut long ones short
+	compactMaxRoom   = 12000 // the most a fold holds back for it: the window's 1/32 at 384K
+	maxListedFiles   = 60    // files one list names; the newest win
 )
 
 // FoldMark starts the recap a fold leaves behind, so a screen can tell it from what the user typed
@@ -184,10 +185,11 @@ func (a *Agent) compactCut(everything bool) (start, task int) {
 // summarise sends history[:start] exactly as before, plus one instruction, so the cache covers it
 func (a *Agent) summarise(ctx context.Context, start int, focus string) (string, error) {
 	prefix := a.history[:start]
+	room := 0 // no window known: no cap, like a turn's reply
 	if a.opts.CtxSize > 0 {
 		rate := max(a.meter.bytesPerTok, minBytesPerTok)
 		sent := a.sendingBytes() - historyBytes(a.history[start:]) + len(compactPrompt) + len(focus)
-		if int(float64(sent)/rate)+a.compactRoom() > a.usable() {
+		if room = a.usable() - int(float64(sent)/rate); room < a.compactRoom() {
 			return "", fmt.Errorf("they are larger than the window")
 		}
 	}
@@ -200,14 +202,23 @@ func (a *Agent) summarise(ctx context.Context, start int, focus string) (string,
 		if ask > 0 || effort == "" {
 			effort, kwargs = "", map[string]any{"enable_thinking": false}
 		}
-		turn, err := a.client.ChatStream(ctx, llm.ChatRequest{
+		req := llm.ChatRequest{
 			Model: a.model, Messages: messages, Tools: a.specs(), ToolChoice: choice,
-			MaxTokens: a.compactRoom(), Sampling: a.opts.NoThink,
+			MaxTokens: room, Sampling: a.opts.NoThink,
 			ReasoningEffort:    effort,
 			ChatTemplateKwargs: kwargs,
-		}, nil)
+		}
+		if effort != "" {
+			req.CapThinking(a.foldThinking(room))
+		}
+		turn, err := a.client.ChatStream(ctx, req, nil)
 		if err != nil {
 			return "", err
+		}
+		if turn.FinishReason == finishLength || turn.Unfinished {
+			// a summary cut short loses its last sections, Next steps among them, and still reads as a summary
+			why = fmt.Errorf("the summary was cut off before it ended")
+			continue
 		}
 		summary := strings.TrimSpace(turn.Message.Content)
 		if len(turn.Message.ToolCalls) > 0 {
@@ -223,9 +234,21 @@ func (a *Agent) summarise(ctx context.Context, start int, focus string) (string,
 	return "", why
 }
 
-// compactRoom is what the summary may cost, shrunk in a small window so a fold stays possible
+// compactRoom is the least room a fold keeps for its summary; the request itself gets all the room left
 func (a *Agent) compactRoom() int {
-	return min(compactMaxTokens, max(a.opts.CtxSize/8, minResponseTok))
+	return min(max(a.opts.CtxSize/32, compactMinTokens), compactMaxRoom, max(a.opts.CtxSize/8, minResponseTok))
+}
+
+// foldThinking caps the summary's thinking so the room kept for its text stays free; 0 sends no cap
+func (a *Agent) foldThinking(room int) int {
+	if room <= 0 {
+		return a.opts.ThinkingBudget
+	}
+	spare := max(room-a.compactRoom(), 1) // never 0: an omitted cap is no cap at all
+	if a.opts.ThinkingBudget > 0 {
+		return min(a.opts.ThinkingBudget, spare)
+	}
+	return spare
 }
 
 // focusOn puts what the person asked to keep under the sections, narrowing the summary, not rewriting it
