@@ -210,3 +210,14 @@ func TestTheCapShownIsTheOneTheServerGets(t *testing.T) {
 			req.ReasoningBudget, shown)
 	}
 }
+
+// the room a fold keeps for its summary grows with the window, and never takes a small window's room
+func TestTheRoomAFoldKeepsGrowsWithTheWindow(t *testing.T) {
+	for _, tc := range []struct{ ctx, want int }{
+		{8192, 1024}, {32768, 1500}, {300000, 9375}, {400000, 12000}, {1048576, 12000},
+	} {
+		if got := newForHistory(Options{CtxSize: tc.ctx}).compactRoom(); got != tc.want {
+			t.Errorf("at a %d window a fold keeps %d tokens for its summary, want %d", tc.ctx, got, tc.want)
+		}
+	}
+}

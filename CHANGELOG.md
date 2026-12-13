@@ -7,6 +7,17 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-13
+
+### Fixed
+
+- **A fold no longer keeps a summary cut off at its token cap.** The summary was capped at 1,500 tokens,
+  which a long session outgrows: the recap stopped mid-sentence before *Critical context* and *Next
+  steps*, was kept anyway, and the run carried on without knowing what came next. A fold now gives the
+  summary all the room the window has left (at least 1/32 of it, up to 12,000 tokens, is kept free for
+  it), caps the summary's thinking so that room stays for the text, and refuses a summary that stopped
+  at `max_tokens`: it is asked again with thinking off, and the turns stay as they are if that is cut too.
+
 ## [0.1.3] - 2026-12-06
 
 ### Fixed
@@ -160,7 +171,8 @@ written in Go as a learning project.
 - **One static binary** for Linux (amd64, arm64) and macOS (arm64), with `SHA256SUMS` and cosign
   signatures on every release.
 
-[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/yuriy-kovalchuk/ykode/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.4
 [0.1.3]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.3
 [0.1.2]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.2
 [0.1.1]: https://github.com/yuriy-kovalchuk/ykode/releases/tag/v0.1.1
