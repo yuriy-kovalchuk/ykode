@@ -29,6 +29,10 @@ typed and checked before it is written. `r` takes any setting back to its defaul
 | `stream_idle_sec` | `120` | silence before a stream counts as dead; a cold prompt wants more |
 | `save_server_cache` | `false` | llama.cpp writes this conversation's cache to its disk on leaving and loads it on `--continue`; see [below](#the-servers-cache-across-runs) |
 | `tools.disabled` | empty | tools the model is not offered, e.g. `exec_command` for a read-only project |
+| `tools.read_lines` | `2000` | lines `read_file` returns when the model names no window |
+| `tools.exec_timeout_sec` | `60` | seconds a command may run before it is cut; `exec_command` caps a larger one at 600 |
+| `tools.keep_command_logs` | `24h` | how long a cut command's full output is kept |
+| `tools.command_log_dir` | `$YKODE_HOME/logs` | where that output goes |
 | `keep_sessions` | `720h` | how long a saved conversation survives |
 
 ## Flags

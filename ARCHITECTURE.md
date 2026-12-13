@@ -25,7 +25,7 @@ Four decisions shape everything else:
 |---|---|---|
 | **Byte-stable requests** | the system prompt, the tool list and the message prefix never change mid-session, so the server's prompt cache matches from the first token | `agent/prompt.go`, `agent/specs.go`, `agent/environment.go`, `llm/types.go` |
 | **One streaming path** | one request shape, one SSE reader, one accumulator; no provider branches | `llm/client.go`, `llm/stream.go` |
-| **One root** | every model-named path is resolved through a single `*os.Root`; nothing walks out, and what *is* outside is asked about rather than silently allowed | `tools/paths.go`, `agent/execute.go` |
+| **One root** | every model-named path is resolved through a single `*os.Root`; nothing walks out, and a path outside is refused rather than allowed | `tools/paths.go` |
 | **One owner per turn** | exactly one goroutine mutates the conversation while a round-trip is in flight; everything else refuses | `agent/agent.go`: `turnRunning`, `refuseDuringATurn` |
 
 The conversation is the program's only state that matters. It is mirrored to disk as an append-only
@@ -83,7 +83,7 @@ never import a front end; `theme` imports nothing of ykode.
 | `cmd/eval` | scripted tasks against a real server, judged and counted |
 | `internal/app` | settings → server → tools → agent → front end |
 | `internal/config` | one table of knobs (`catalogue.go`) and the settings file |
-| `internal/agent` | turns, budget, folding, permissions, commands, steering |
+| `internal/agent` | turns, budget, folding, commands, steering |
 | `internal/tools` | the callable surface, each tool in its own file |
 | `internal/llm` | request shapes, SSE stream, timings |
 | `internal/session` | the conversation as an append-only log |
@@ -311,7 +311,7 @@ flowchart TD
   U --> CE["ceiling = min(CtxSize*9/10,<br/>usable − 64)"]
   U --> PM["pressureMark =<br/>min(ceiling, usable − compactRoom)"]
   CE --> DT["drop target =<br/>ceiling − CtxSize/4"]
-  CCR["compactRoom =<br/>min(1500, max(CtxSize/8, 64))"] --> PM
+  CCR["compactRoom = min(max(CtxSize/32, 1500),<br/>12000, max(CtxSize/8, 64))"] --> PM
 ```
 
 Worked example at a 32 768-token window and the default `safety_margin: 4096`:
@@ -354,9 +354,9 @@ sequenceDiagram
   A->>A: compactCut: keep the newest 2 call blocks<br/>and reach back to KeepRecentTokens, min(20000, window/5)
   Note over A: /compact calls CompactAll, the same fold with both rules off:<br/>the newest call only, and no room reached back for
   A->>M: history[:start] exactly as last sent + one summary instruction
-  Note over A,M: the prefix is byte-identical, so the server's cache covers it.<br/>Thinking off, max_tokens = compactRoom
-  M-->>A: a recap in fixed sections (Goal, Constraints, Progress, Decisions, Critical context, Next steps)
-  A->>A: checkSummary: non-empty, no tool call written, "Goal" present
+  Note over A,M: the prefix is byte-identical, so the server's cache covers it.<br/>max_tokens = all the room the window has left (at least compactRoom);<br/>the turns' effort word, thinking capped at that room − compactRoom
+  M-->>A: a recap in fixed sections (Goal, Constraints and preferences, Progress,<br/>Key decisions, Critical context, Next steps)
+  A->>A: a summary cut at max_tokens is refused and asked again with thinking off<br/>checkSummary: non-empty, no tool call written, "Goal" present
   A->>A: refuse the fold if the recap is not smaller than what it replaces
   A->>A: history = system + one user message (recap, file lists, plan)<br/>+ the ask verbatim + history[start:]
   A->>A: emit Summary so the screen shows it
@@ -753,18 +753,18 @@ xhigh --baseline last"` measures one thinking level against the last run.
 |---|---|---|
 | `thinkingRetries` | 2 per stall | `agent/turn.go` |
 | `overflowDrops` | 8 units | `agent/turn.go` |
-| `ctxSafetyTok` / `minResponseTok` / `minAnswerTok` | 256 / 64 / 1024 | `agent/budget.go` |
+| `ctxSafetyTok` / `minResponseTok` / `MinAnswerTokens` | 256 / 64 / 1024 | `agent/budget.go`, `llm/thinking.go` |
 | ceiling mark | `min(window*9/10, usable−64)` | `agent/budget.go` |
 | `dropShare` | frees a quarter of the window | `agent/history.go` |
 | `attachmentBytes` | 4000 per attachment | `agent/history.go` |
 | `minBytesPerTok` | 1.5 | `agent/usage.go` |
 | `compactKeep` / `foldGap` | 2 call blocks kept / 6 new before folding | `agent/compact.go` |
-| `compactMaxTokens` / `maxSummaryChars` | 1500 / 6000 | `agent/compact.go` |
+| `compactMinTokens` / `compactMaxRoom` / `maxListedFiles` | 1500 / 12000 / 60 | `agent/compact.go` |
 | `KeepRecentTokens` | `min(20000, window/5)` | `agent/options.go` |
 | `stuckLineMin` / `stuckLineLimit` | 24 chars seen 10× | `agent/stuckreply.go` |
 | `defaultResultBytes` / `budgetSlack` / `maxResultTokens` | 12000 / 512 / 12800 | `tools/result.go` |
 | `maxExecTimeout` | 10 min (default 60 s) | `tools/exec.go` |
-| `defaultReadLines` / `defaultExecTimeout` / `defaultMaxTurns` / `defaultSafety` | 2000 / 60 s / 100 / 4096 | `config/config.go` |
+| `defaultReadLines` / `defaultExecTimeout` / `defaultSafety` | 2000 / 60 s / 4096 | `config/config.go` |
 | `maxAskedPictureBytes` | 12 MB in | `agent/pictures.go` |
 | `maxSide` / `maxEncoded` | 2000 px / 4 MB base64 | `images/prepare.go` |
 | `frameInterval` | 33 ms | `tui/model.go` |
@@ -784,10 +784,10 @@ xhigh --baseline last"` measures one thinking level against the last run.
 | `budget.go` | the request body, the window arithmetic, `sanitizeHistory` |
 | `history.go` | the token estimate, dropping whole units, byte bookkeeping |
 | `compact.go` | folding: the cut, the summary request, the recap and its checks |
-| `execute.go` | one tool call: arguments, targets, permission, result formatting |
+| `execute.go` | one tool call: arguments, result formatting, the failure text |
 | `parallel.go` | a batch of calls: read-only together, replies in call order |
 | `class.go` | name → class → whether it may overlap or changed the project |
-| `permissions.go` | what the user already agreed to keep allowing |
+| `detail.go` | what a tool's last result says beyond its text, for a screen |
 | `textcalls.go` | a call written as text: match, parse, strip |
 | `repair.go` | a malformed call made sendable |
 | `stuckreply.go` | a reply stuck repeating itself |
@@ -796,14 +796,16 @@ xhigh --baseline last"` measures one thinking level against the last run.
 | `prompt.go` | the system prompt, instruction files, dropping lines about disabled tools |
 | `environment.go` | the `<environment>` block on the newest ask |
 | `specs.go` | the tool list and what it costs every request |
+| `effort.go` | the `reasoning_effort` word each model takes, learned from refusals |
 | `commands.go` | the slash-command table, `/help`, `/usage` text |
-| `events.go` | `Event`, `EventKind`, `Sink`, `Asker`, `Decision` |
+| `events.go` | `Event`, `EventKind`, `Sink`, `Asker`, `Stats` |
 | `models.go`, `sessions.go` | `/model`, `/sessions` |
 | `usage.go` | `Usage`, the byte ratio, the meter |
 | `contextwork.go`, `pace.go` | what this ask did to fit, and the measured decode speed |
 | `options.go` | `Options`, `KeepRecentTokens`, the between-turn setters |
 | `ask.go`, `rounds.go` | how `ask_user` reaches the person; the `max_turns` round count |
-| `describe.go`, `files.go` | a call described in one line; the file lists a fold keeps |
+| `plannote.go` | the reminder a round's last result carries when a plan went unwritten |
+| `files.go`, `oneline.go` | the file lists a fold keeps; a value cut to one short line |
 
 ---
 
