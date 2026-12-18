@@ -158,7 +158,7 @@ func newerSpeeds(before, next agent.Stats) agent.Stats {
 	return before
 }
 
-// Run draws the session until quit or ctx: the screen never takes the pointer, keys scroll
+// Run draws the session until quit or ctx: the wheel scrolls the session, the keys the prompt
 func Run(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config) error {
 	return run(ctx, a, hub, cfg, os.Stdout, true)
 }

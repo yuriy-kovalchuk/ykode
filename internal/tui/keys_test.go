@@ -62,7 +62,7 @@ func TestCtrlPWalksOlderPromptsAndKeepsWhatWasTyped(t *testing.T) {
 	}
 }
 
-// a trackpad scroll arrives as arrow keys: it moves the session, never writing into the box
+// a trackpad scroll arrives as the wheel: it moves the session, never writing into the box
 func TestAScrollMovesTheSessionNotThePrompt(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
@@ -75,10 +75,10 @@ func TestAScrollMovesTheSessionNotThePrompt(t *testing.T) {
 	}
 
 	for i := 0; i < 4; i++ {
-		m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+		m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	}
 	if m.view.atBottom() {
-		t.Error("the arrows did not move the session")
+		t.Error("the wheel did not move the session")
 	}
 	if m.input.Value() != "" {
 		t.Errorf("a scroll wrote into the box: %q", m.input.Value())
@@ -88,7 +88,113 @@ func TestAScrollMovesTheSessionNotThePrompt(t *testing.T) {
 	}
 }
 
-// with more than one line in the box the arrows move the caret through that text, not the session
+// the arrows are never a scroll key: they walk the prompt history while the box is empty,
+// so no scroll is one keystroke away from being taken over by the box
+func TestTheArrowsAreNotAScrollKey(t *testing.T) {
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
+	for i := 0; i < 40; i++ {
+		m.log.notice(fmt.Sprintf("row %d of a long session", i))
+	}
+	m.refresh()
+
+	at := m.view.at
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.view.at != at {
+		t.Errorf("an arrow moved the session from %d to %d", at, m.view.at)
+	}
+	if m.input.Value() != "" {
+		t.Errorf("an arrow wrote into the box: %q", m.input.Value())
+	}
+
+	// every scroll key still moves the session however much the box holds
+	for _, typed := range []string{"", "one line", "one\ntwo\nthree"} {
+		m.input.SetValue(typed)
+		m.refresh()
+		height := m.view.height
+		if m.view.last() <= height {
+			t.Fatal("the session is no taller than a page, so a page scroll cannot be measured")
+		}
+		bottom := m.view.last()
+
+		m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+		if want := bottom - height; m.view.at != want {
+			t.Errorf("pgup with %q in the box left the session at %d, want %d", typed, m.view.at, want)
+		}
+		m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+		if want := bottom - height - height/2; m.view.at != want {
+			t.Errorf("ctrl+u with %q in the box left the session at %d, want %d", typed, m.view.at, want)
+		}
+		m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+		if m.view.at != bottom-height {
+			t.Errorf("ctrl+d with %q in the box left the session at %d, want %d",
+				typed, m.view.at, bottom-height)
+		}
+		m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
+		if !m.view.atBottom() {
+			t.Errorf("pgdown with %q in the box did not come back to the end", typed)
+		}
+	}
+
+	// an empty box and end return to the live end; with text, end is the caret's line end, as in pi
+	m.input.SetValue("")
+	m.refresh()
+	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if !m.view.atBottom() {
+		t.Error("end on an empty box did not return to the end of the session")
+	}
+}
+
+// an empty box and an arrow walk the sent prompts, the way they do in pi
+func TestAnArrowWalksThePromptHistoryWhenTheBoxIsEmpty(t *testing.T) {
+	m := newTestModel()
+	m.history = []string{"first question", "second question"}
+	m.histIdx = len(m.history)
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != "second question" {
+		t.Errorf("up on an empty box gave %q, want the newer prompt", m.input.Value())
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != "first question" {
+		t.Errorf("up again gave %q, want the older prompt", m.input.Value())
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.input.Value() != "second question" {
+		t.Errorf("down gave %q, want the newer prompt back", m.input.Value())
+	}
+}
+
+// a recalled prompt holding several lines keeps its caret: only an arrow past its first or last line
+// walks the history, so a long recalled ask can still be edited line by line
+func TestAMultiLineRecalledPromptKeepsItsCaret(t *testing.T) {
+	m := newTestModel()
+	m.history = []string{"older", "one\ntwo\nthree"}
+	m.histIdx = len(m.history)
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp}) // recalls it, the caret on its last line
+	if m.input.Value() != "one\ntwo\nthree" {
+		t.Fatalf("up did not recall the prompt: %q", m.input.Value())
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Line() != 1 || m.input.Value() != "one\ntwo\nthree" {
+		t.Errorf("up inside the prompt moved the caret to line %d or changed %q",
+			m.input.Line(), m.input.Value())
+	}
+
+	// at the first line, up walks to the older prompt
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Line() != 0 {
+		t.Fatalf("the caret is on line %d, want the prompt's first line", m.input.Line())
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != "older" {
+		t.Errorf("up at the first line gave %q, want the older prompt", m.input.Value())
+	}
+}
+
+// with text in the box the arrows are the caret's, and the box never scrolls the session
 func TestTheArrowsMoveTheCaretInAMultiLinePrompt(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
@@ -98,6 +204,7 @@ func TestTheArrowsMoveTheCaretInAMultiLinePrompt(t *testing.T) {
 	m.refresh()
 	m.input.SetValue("one\ntwo")
 	m.refresh()
+	atBottom := m.view.atBottom()
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	if m.input.Line() != 1 {
@@ -105,6 +212,31 @@ func TestTheArrowsMoveTheCaretInAMultiLinePrompt(t *testing.T) {
 	}
 	if m.input.Value() != "one\ntwo" {
 		t.Errorf("the box changed: %q", m.input.Value())
+	}
+	if !m.view.atBottom() || !atBottom {
+		t.Errorf("the caret moved the session off its end: %v became %v", atBottom, m.view.atBottom())
+	}
+}
+
+// the caret stays in view in a box taller than the screen's room for it
+func TestTheCaretStaysInViewInATallBox(t *testing.T) {
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	var lines []string
+	for i := range 30 {
+		lines = append(lines, fmt.Sprintf("line %d of a long prompt", i))
+	}
+	m.input.SetValue(strings.Join(lines, "\n"))
+	m.refresh()
+	if m.input.Height() >= m.input.LineCount() {
+		t.Fatal("the box is tall enough to show every line, so scrolling cannot be measured")
+	}
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	line, top, height := m.input.Line(), m.input.ScrollYOffset(), m.input.Height()
+	if line < top || line >= top+height {
+		t.Errorf("the caret on line %d is outside the box's rows %d-%d",
+			line, top, top+height-1)
 	}
 }
 
@@ -275,5 +407,50 @@ func TestCtrlZSuspendsFromAnyScreen(t *testing.T) {
 	}
 	if m.input.Value() != "" {
 		t.Errorf("ctrl+z typed %q into the box", m.input.Value())
+	}
+}
+
+// up at the top of a prompt being written takes the caret to its start, then walks the history; down
+// comes back to the prompt as it was left, so the box's edges are never a dead key
+func TestTheArrowsAtADraftsEdgesHaveSomewhereToGo(t *testing.T) {
+	m := newTestModel()
+	m.history, m.histIdx = []string{"older"}, 1
+	m.input.SetValue("a draft")
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != "a draft" || m.input.Column() != 0 {
+		t.Fatalf("up on the draft's only line gave %q at column %d, want its start", m.input.Value(), m.input.Column())
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != "older" {
+		t.Fatalf("up at the draft's start gave %q, want the older prompt", m.input.Value())
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.input.Value() != "a draft" {
+		t.Errorf("down from the history gave %q, want the draft back", m.input.Value())
+	}
+
+	m.input.SetCursorColumn(2)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.input.Value() != "a draft" || m.input.Column() != len("a draft") {
+		t.Errorf("down on the draft's last line gave %q at column %d, want its end", m.input.Value(), m.input.Column())
+	}
+}
+
+// a line wrapped over two rows has a row above the caret: up climbs it rather than leaving the prompt
+func TestUpOnAWrappedLineClimbsItsRows(t *testing.T) {
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 24})
+	recalled := strings.Repeat("word ", 12)
+	m.history, m.histIdx = []string{"older", recalled}, 2
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != recalled || m.input.LineInfo().RowOffset == 0 {
+		t.Fatalf("the recalled prompt does not wrap with the caret on a later row: %q, row %d",
+			m.input.Value(), m.input.LineInfo().RowOffset)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if m.input.Value() != recalled {
+		t.Errorf("up on a wrapped row left the prompt for %q", m.input.Value())
 	}
 }

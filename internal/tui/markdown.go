@@ -19,6 +19,9 @@ var answers = goldmark.New(goldmark.WithExtensions(extension.Table, extension.St
 // codeGutter indents a fenced block; a rule down its side would come along on every copy
 const codeGutter = "    "
 
+// codeTab is the room a tab in a code row is drawn in: the screen drops the tab, which stays for a copy
+const codeTab = "    "
+
 // layout is an answer as last laid out: text added at the end changes only its last block
 type layout struct {
 	width   int
@@ -149,7 +152,11 @@ func codeRows(node ast.Node, src []byte, width int, language string, closed bool
 	if lines == nil {
 		lines = strings.Split(code, "\n")
 	}
-	return append(rows, gutterRows(lines, width, codeGutter)...)
+	opened := make([]string, len(lines)) // the cache's rows are shared, so the tabs are opened in a copy
+	for i, line := range lines {
+		opened[i] = strings.ReplaceAll(line, "\t", "\t"+codeTab)
+	}
+	return append(rows, gutterRows(opened, width, codeGutter)...)
 }
 
 // fenceClosed says whether a fence has shut: goldmark reads the rest of the answer as the block

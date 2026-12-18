@@ -35,12 +35,14 @@ so the whole line can be copied: `ykode --continue s20261127-101010 --root /path
 |---|---|
 | `enter` | send. While a turn runs, what you send waits under the prompt and joins at the next round-trip, after the reply and its tools; `enter` again on an empty box sends it now, stopping the reply in flight (its half is dropped, and the server's prompt cache keeps the resend cheap). A tool that is running is not stopped: the ask goes as soon as it finishes |
 | `ctrl+j`, `alt+enter` | start a new line, in every terminal. `ctrl+enter` and `shift+enter` too where the terminal speaks the kitty keyboard protocol or xterm's modifyOtherKeys (kitty, Ghostty, WezTerm, foot, iTerm2, recent xterm); elsewhere they arrive as a plain `enter` and send |
-| `ctrl+p`, `ctrl+n` | walk earlier prompts, so a wrong ask is edited rather than repeated |
+| `ctrl+p`, `ctrl+n` | walk earlier prompts, so a wrong ask is edited rather than repeated; `up` and `down` do the same on an empty box |
 | `tab` | complete a command |
 | `ctrl+v` | paste the clipboard's picture as an `@path`, or its text |
 | a paste | goes in as typed when the box can show it; past 10 lines or 1,000 bytes it is one token, `[Pasted text #1 +42 lines]`, which the model receives as the whole text while the box and the ask's card keep the token. Delete the token to drop the paste; `ctrl+p` sends an old one again |
 | `esc`, `ctrl+c` | stop a run; at an idle prompt `ctrl+c` quits |
-| `pgup`, `pgdown`, `ctrl+u`, `ctrl+d`, `up`, `down` | scroll the transcript, by a page or half a page; the arrows are the cursor while the box holds more than one line |
+| `up`, `down` | the caret in the prompt, moving it through the rows of a multi-line or wrapped ask. Past the box's top row `up` takes the caret to the ask's start, and from there, or from an empty or recalled box, walks the earlier prompts as `ctrl+p` does; `down` mirrors it. They never scroll the transcript, so scrolling cannot be taken away by what the box holds |
+| `pgup`, `pgdown`, `ctrl+u`, `ctrl+d` | scroll the transcript, by a page or half a page; the mouse wheel scrolls it too, wherever the pointer is and whatever the box holds |
+| mouse drag | mark text in the transcript and copy it on release; a double click takes a word (a path or URL whole), a triple click the row. Holding the drag above or below the transcript scrolls it. The copy leaves out the prompt's card, gutters and the session's margin, keeps a code block's tabs, and goes to the system clipboard (`wl-copy`, `xclip` or `pbcopy`) and through the terminal (OSC 52, which reaches over ssh); the footer says which took it. A click or `esc` lets the marking go. Your terminal's own shift-drag still selects as the terminal would |
 | `end` | return to the live end |
 | `ctrl+o` | fold the plan |
 | `ctrl+r` | show every command whole under the row that cut it, line breaks kept; again to fold them back |

@@ -194,7 +194,8 @@ func TestTheKeysListIsGroupedByWhatTheKeysAreFor(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	rows := strings.Split(stripCodes(m.keysHelp()), "\n")
-	want := []string{"prompt   enter send", "edit     ctrl+a", "scroll   ↑ ↓", "session  esc stop the run"}
+	want := []string{"prompt   enter send", "edit     ctrl+a", "scroll   pgup pgdn", "mouse    wheel scroll",
+		"session  esc stop the run"}
 	if len(rows) != len(want) {
 		t.Fatalf("a wide screen lists the keys in %d rows, want one per group:\n%s", len(rows), strings.Join(rows, "\n"))
 	}
@@ -215,7 +216,7 @@ func TestAGroupThatWrapsIsSplitEvenly(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	rows := strings.Split(stripCodes(m.keysHelp()), "\n")
 	if rows[0] != "prompt   enter send · ctrl+j alt/ctrl+enter newline" ||
-		strings.TrimSpace(rows[1]) != "tab complete a /command · ctrl+p ctrl+n earlier prompts" {
+		strings.TrimSpace(rows[1]) != "tab complete a /command · ↑ ↓ ctrl+p ctrl+n history" {
 		t.Errorf("the prompt keys are not split two and two:\n%s", strings.Join(rows, "\n"))
 	}
 }

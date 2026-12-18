@@ -82,9 +82,13 @@ nothing above them. `agent`, `tools`, `llm`, `session` and `config` never import
   (`PATH`, `HOME`, `TERM`, `LANG`), so no token in ykode's env reaches a model-run command — but
   `HOME` travels, so whatever sits under it is readable. A picture the *user* names with `@path` in
   an ask is read wherever it is (`agent/pictures.go`): the path is theirs.
-- **The screen never takes the pointer** and always leaves the terminal with pointer tracking off
-  and the keyboard protocols v2 asks for popped, before it draws and on the way out — the server
-  screen run on its own wears the same belt (`tui/scroll.go`, `tui/tui.go`: `writeModesOff`).
+- **The wheel scrolls the session, never the prompt box**, so pointer reporting is taken while the
+  screen runs (`tui/draw.go`: `MouseModeCellMotion`); a terminal that reports no pointer turns the
+  wheel into arrow keys, which belong to the box. Taking the pointer takes the terminal's own
+  selection too, so the screen marks and copies text itself (`tui/selection.go`), in transcript rows,
+  and lets the marking go whenever the rows are laid out again. Every pointer mode and the keyboard protocols v2
+  asks for are still off before it draws and on the way out — the server screen run on its own wears
+  the same belt (`tui/scroll.go`, `tui/tui.go`: `writeModesOff`).
 - **Styles are rebuilt only on the screen's goroutine** (`tui/palette.go`: `usePalette`). They are
   package variables read by every drawing, so a theme switch happens in `Update`, never from a run.
 

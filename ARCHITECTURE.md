@@ -605,7 +605,12 @@ sequenceDiagram
 - **`tui`**: Bubble Tea v2. Streaming writes rows and a frame is due at most every 33 ms
   (`frameInterval`), so a fast server cannot make the screen flicker. The input box grows to
   `maxInputLines` 10 visible rows and holds `maxInputRows` in total, so a pasted file still fits.
-- **Modes**: the screen never takes the pointer, and always writes the pointer-off sequences plus
+- **Modes**: the screen takes pointer reporting for the wheel's sake (`draw.go`: `MouseModeCellMotion`,
+  which writes `?1002h` and `?1006h`), because a terminal that reports no pointer turns the wheel into
+  arrow keys and the box would eat them. That takes the terminal's selection away, so `selection.go`
+  marks text itself: a press, drag and release in transcript rows (so scrolling carries the marking),
+  drawn reversed over the rows in view, copied without the card, gutters and margin through the system's
+  clipboard program and OSC 52 at once. It always writes the pointer-off sequences plus
   `ResetModifyOtherKeys`/`PopKittyKeyboard` before drawing and on every way out — including the setup
   screen run on its own (`tui.go: writeModesOff`).
 - **Styles**: package variables read by every drawing, so a theme switch happens only inside `Update`
@@ -742,7 +747,7 @@ xhigh --baseline last"` measures one thinking level against the last run.
 | Result caps share one arithmetic | `tools/result.go` | a tool that cuts differently from what the agent budgets |
 | A tool's class is its contract | `tools/class.go`, `agent/class.go` | a stateful read tool races with itself |
 | File access is one `*os.Root` | `tools/paths.go` | a path that walks out, a symlink that lands outside |
-| The screen never takes the pointer, and pops the keyboard protocols | `tui/tui.go: writeModesOff` | the next program in that terminal misreads keys |
+| The wheel scrolls the session, and every pointer mode is off before drawing and on the way out | `tui/draw.go: MouseModeCellMotion`, `tui/tui.go: writeModesOff` | no pointer reporting turns the wheel into arrow keys, so the box scrolls instead of the session; a leftover mode makes the next program misread keys |
 | Styles are rebuilt only on the screen's goroutine | `tui/palette.go: usePalette` | a torn palette: half the frame in each theme |
 
 ---

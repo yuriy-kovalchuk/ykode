@@ -7,6 +7,36 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+### Added
+
+- **Text in the transcript can be marked with the mouse and is copied on release.** Drag to mark, double
+  click for a word (a path or URL whole), triple click for the row; holding the drag above or below the
+  transcript scrolls it. The marking is drawn reversed in every theme, and the copy leaves out the
+  prompt's card, the gutters and the session's margin while a code block keeps its tabs. It goes to the
+  system clipboard (`wl-copy`, `xclip`, `pbcopy`) and through the terminal by OSC 52, which reaches the
+  local clipboard over ssh; the footer says which took it. A click or `esc` lets the marking go.
+
+### Changed
+
+- **The arrow keys no longer scroll the transcript, and scrolling no longer depends on the box.** The arrows
+  belonged to the transcript only while the prompt held one line, so a multi-line ask took the scroll keys
+  away — and at the box's first or last line they did nothing at all. Now the arrows are always the caret's:
+  past the box's top row `up` takes the caret to the ask's start and then walks the earlier prompts, `down`
+  mirrors it, and the transcript scrolls on `pgup`/`pgdown`, `ctrl+u`/`ctrl+d`, the wheel and `end`
+  whatever the box holds.
+- **The mouse wheel scrolls the session again, and never the prompt box.** The screen did not report the
+  pointer, so a terminal turned the wheel into arrow keys — which the box then ate, scrolling the prompt
+  instead of the conversation. The screen now takes pointer reporting while it runs, so the wheel arrives
+  as its own event and scrolls the transcript.
+
+### Fixed
+
+- **Tab-indented code is indented on the screen.** The screen drops a tab character, so a Go or Makefile
+  block in an answer was drawn flush left; a tab is now drawn with four columns of room and still copies
+  back as a tab.
+- **`up` on the second row of a wrapped prompt moves the caret up a row** instead of leaving the prompt for
+  an earlier one.
+
 ## [0.1.4] - 2026-12-13
 
 ### Fixed

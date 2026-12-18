@@ -142,8 +142,9 @@ func TestTheHubHandsTheScreenWhatARunReported(t *testing.T) {
 
 // stubAnswers answers each request with its own text, the way a server would.
 
-// the screen must never leave a pointer mode on, so it clears them before drawing and on exit
-func TestARunLeavesTheTerminalWithNoPointerTracking(t *testing.T) {
+// the wheel must arrive as its own event, so pointer reporting is taken while the screen runs and
+// every mode is off before drawing and on the way out
+func TestARunTakesTheWheelAndLeavesThePointerOff(t *testing.T) {
 	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one"}})
 	defer server.Close()
 
@@ -174,10 +175,15 @@ func TestARunLeavesTheTerminalWithNoPointerTracking(t *testing.T) {
 	}
 
 	raw := screen.String()
-	for _, on := range []string{"?1000h", "?1002h", "?1003h", "?1006h", "?1015h", "?1005h"} {
-		if strings.Contains(raw, on) {
-			t.Errorf("the run switched pointer reporting on with %s", on)
+	// without these the terminal turns the wheel into arrow keys, which belong to the prompt box
+	for _, on := range []string{"?1002h", "?1006h"} {
+		if !strings.Contains(raw, on) {
+			t.Errorf("the run did not report the wheel (%s is missing), so it arrives as arrow keys", on)
 		}
+	}
+	// cell motion, not all motion: a terminal that reports every move would flood the program
+	if strings.Contains(raw, "?1003h") {
+		t.Error("the run asked for every mouse move, not only the wheel and the buttons")
 	}
 	for _, off := range []string{"?9l", "?1000l", "?1002l", "?1003l", "?1006l", "?1015l", "?1005l", "[>4m", "[<1u"} {
 		if strings.Count(raw, off) < 2 {

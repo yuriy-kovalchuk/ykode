@@ -40,10 +40,18 @@ func (w *window) percent() float64 {
 }
 
 // view draws the rows in view and blanks the rest, keeping the prompt at the screen's bottom
-func (w *window) view() string {
+func (w *window) view() string { return w.painted(nil) }
+
+// painted is view with each row in sight drawn through paint, which knows rows by their place in the session
+func (w *window) painted(paint func(row int, line string) string) string {
 	seen := make([]string, max(w.height, 0))
 	if len(w.rows) > 0 {
 		copy(seen, w.rows[w.at:min(w.at+w.height, len(w.rows))])
+	}
+	for i := range seen {
+		if paint != nil && w.at+i < len(w.rows) {
+			seen[i] = paint(w.at+i, seen[i])
+		}
 	}
 	return strings.Join(seen, "\n")
 }

@@ -150,6 +150,7 @@ func (m *model) continueWith(id string) error {
 
 	// the screen holds the conversation that was given up, and the walk-back holds its asks
 	m.log.forget()
+	m.sel = selection{}
 	asks := resume(&m.log, id, m.agent.Conversation())
 	m.history, m.histIdx = asks, len(asks)
 	m.log.notice("what this run was doing stays saved: it is in the list again")

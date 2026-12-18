@@ -48,18 +48,43 @@ func TestTheWheelScrollsTheTranscriptNotTheHistory(t *testing.T) {
 	}
 }
 
-// the arrows and the wheel move the session; earlier prompts come from ctrl+p, never a scroll
+// the page keys and the wheel move the session; earlier prompts come from ctrl+p, never a scroll
 func TestScrollingStaysScrollingAndCtrlPWalksTheHistory(t *testing.T) {
 	m := longSession(t)
 	m.history, m.histIdx = []string{"an earlier prompt"}, 1
 
-	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	if got := m.input.Value(); got != "" {
-		t.Errorf("an arrow wrote into the box: %q", got)
+	before := m.view.at
+	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if m.view.at >= before {
+		t.Errorf("pgup did not move the session: %d, want below %d", m.view.at, before)
 	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if got := m.input.Value(); got != "an earlier prompt" {
 		t.Errorf("ctrl+p gave %q, want the earlier prompt", got)
+	}
+}
+
+// the wheel scrolls the transcript and never the prompt box, whatever the box holds or where its
+// caret sits: two areas, each scrolling on its own
+func TestTheWheelNeverScrollsThePromptBox(t *testing.T) {
+	for _, typed := range []string{"", "one line", "one\ntwo\nthree\nfour\nfive"} {
+		m := longSession(t)
+		m.input.SetValue(typed)
+		m.refresh()
+		before := m.view.at
+
+		m.Update(wheel(tea.MouseWheelUp))
+		if m.view.at >= before {
+			t.Errorf("the wheel did not scroll the transcript with %q in the box", typed)
+		}
+		if m.input.ScrollYOffset() != 0 {
+			t.Errorf("the wheel scrolled the prompt box to row %d with %q in it",
+				m.input.ScrollYOffset(), typed)
+		}
+		if m.input.Line() != m.input.LineCount()-1 {
+			t.Errorf("the wheel moved the caret to line %d of %d", m.input.Line(), m.input.LineCount())
+		}
 	}
 }
 
@@ -90,7 +115,7 @@ func TestScrolledUpTheScreenSaysSoAndMarksNewOutput(t *testing.T) {
 	}
 }
 
-// the screen never asks for the pointer, so a wheel report is a leftover mode: it still scrolls
+// a pointer report scrolls or marks the session; off the session it neither types nor scrolls
 func TestAPointerReportNeverWritesIntoTheBox(t *testing.T) {
 	m := longSession(t)
 	m.input.SetValue("a prompt half typed")

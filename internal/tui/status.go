@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/yuriy-kovalchuk/ykode/internal/agent"
@@ -38,8 +39,10 @@ type status struct {
 	elapsed   time.Duration // how long the running prompt has been working
 	took      time.Duration // how long the last prompt took, once it finished
 	spinner   string
-	keysHint  bool // say that ? shows the keys
-	width     int  // 0 leaves the two sides unaligned
+	keysHint  bool   // say that ? shows the keys
+	flash     string // a passing word, such as what a copy did, said before anything else on the right
+	flashBad  bool   // that word is a failure
+	width     int    // 0 leaves the two sides unaligned
 }
 
 // rootRoom and modelRoom are how much of the path and model name a short screen keeps
@@ -119,6 +122,12 @@ func statusFacts(s status) []string {
 // statusActivity is what is happening now: the running prompt and its clock, and the server's speed.
 func statusActivity(s status) []string {
 	var now []string
+	switch {
+	case s.flash != "" && s.flashBad:
+		now = append(now, styleBad.Render(s.flash))
+	case s.flash != "":
+		now = append(now, styleOK.Render("✓ "+s.flash))
+	}
 	switch {
 	case s.running:
 		work := s.spinner + " " + duration(s.elapsed)
@@ -210,7 +219,7 @@ func (m *model) status() status {
 		usage: m.agent.Usage(), ctxSize: m.agent.CtxSize(), prefill: m.prefill,
 		room: m.agent.RoomMade(), read: m.read, readTotal: m.readTotal,
 		decode: m.decode, estimated: m.estimated, running: m.running, waiting: len(m.agent.Waiting()), took: m.took, spinner: m.spin.View(),
-		keysHint: !m.showKeys, width: m.width}
+		keysHint: !m.showKeys, width: m.width, flash: m.flash, flashBad: m.flashBad}
 	if m.running {
 		s.elapsed = time.Since(m.started)
 	}
@@ -223,4 +232,22 @@ func rate(perSecond float64, estimated bool) string {
 		return fmt.Sprintf("~%.0f tok/s", perSecond)
 	}
 	return fmt.Sprintf("%.0f tok/s", perSecond)
+}
+
+// flashFor is how long a passing word stays in the footer.
+const flashFor = 2500 * time.Millisecond
+
+// flashDoneMsg takes a passing word off the footer, unless a newer one replaced it.
+type flashDoneMsg struct{ gen int }
+
+// say puts a passing word in the footer and has it taken off again; a failure stays twice as long
+func (m *model) say(word string, bad bool) tea.Cmd {
+	m.flashGen++
+	m.flash, m.flashBad = word, bad
+	m.bottom = "" // the footer under the session says something new
+	gen, wait := m.flashGen, flashFor
+	if bad {
+		wait *= 2
+	}
+	return tea.Tick(wait, func(time.Time) tea.Msg { return flashDoneMsg{gen: gen} })
 }

@@ -66,6 +66,7 @@ type model struct {
 
 	probe     probeFunc                             // how the modal asks a server for its models; tests put a fake here
 	clipboard func(context.Context) ([]byte, error) // the picture on the clipboard, as png; a test hands in its own
+	copyText  func(context.Context, string) error   // hands a copy to the system's clipboard; a test hands in its own
 	screen    *settingsScreen                       // the list of every setting /settings opens over the session; nil when closed
 	picker    overlay                               // the conversations /sessions opens over the session, to continue one; nil when closed
 	modal     *setupModel                           // the server and model screen /settings opens over the session; nil when closed
@@ -78,6 +79,11 @@ type model struct {
 
 	boxLook  boxLook // what the box showed when it was last drawn
 	boxDrawn string  // that drawing, reused while the look is the same
+
+	sel      selection // what the pointer marked in the session
+	flash    string    // a passing word in the footer, such as what a copy did; "" when none
+	flashBad bool      // that word is a failure, drawn as one
+	flashGen int       // which flash is showing, so an older one's timer does not clear a newer one
 }
 
 func newModel(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config) *model {
@@ -108,6 +114,7 @@ func newModel(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config) 
 		input:     input,
 		probe:     probeServer,
 		clipboard: clipboardPicture,
+		copyText:  clipboardText,
 		view:      window{height: defaultHeight},
 		width:     defaultWidth,
 		height:    defaultHeight,
@@ -155,9 +162,8 @@ func (m *model) paint() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.bottom = "" // the screen under the session is rebuilt for this message, whoever asks first
 	if pointer, isMouse := msg.(tea.MouseMsg); isMouse {
-		// a pointer report answers before overlays: it scrolls the transcript, never types into a box
-		m.wheel(pointer)
-		return m, nil
+		// a pointer report answers before overlays: it scrolls or marks the transcript, never types into a box
+		return m, m.pointer(pointer)
 	}
 	if _, woken := msg.(wakeMsg); woken {
 		// what the run reported since the last look, each message handled as if it had come alone
@@ -198,6 +204,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.sel = selection{}                                                 // the rows are laid out again, so the cells marked are no longer the ones meant
 		m.input.SetWidth(m.width - lipgloss.Width(promptMark) - boxEdges*2) // inside the card's sides
 		m.refresh()
 		return m, nil
@@ -251,6 +258,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.startWaiting()
 		m.refresh()
 		return m, cmd
+	case driftMsg:
+		return m, m.drift()
+	case copiedMsg:
+		said, ok := copiedSaid(msg)
+		return m, m.say(said, !ok)
+	case flashDoneMsg:
+		if msg.gen == m.flashGen {
+			m.flash = ""
+		}
+		return m, nil
 	case pastedMsg:
 		return m, m.pasted(msg)
 	case tea.PasteMsg:

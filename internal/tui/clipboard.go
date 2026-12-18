@@ -127,3 +127,74 @@ func (m *model) pasted(msg pastedMsg) tea.Cmd {
 	m.layout()
 	return nil
 }
+
+// osc52Room is the most a copy hands the terminal's own clipboard: terminals cap OSC 52, some refuse more
+const osc52Room = 100_000
+
+// errNoCopier is a system with no clipboard program to hand a copy to; the terminal may still take it
+var errNoCopier = errors.New("no clipboard program")
+
+// copiedMsg says how far a copy got: the system's clipboard, the terminal's, or neither
+type copiedMsg struct {
+	lines int
+	err   error // why the system's clipboard program did not take it
+	osc52 bool  // the terminal was handed it too
+}
+
+// clipboardText hands text to the system's clipboard program, the counterpart of clipboardPicture
+func clipboardText(ctx context.Context, text string) error {
+	var cmd *exec.Cmd
+	switch {
+	case runtime.GOOS == "darwin":
+		cmd = exec.CommandContext(ctx, "pbcopy")
+	case os.Getenv("WAYLAND_DISPLAY") != "":
+		cmd = exec.CommandContext(ctx, "wl-copy")
+	case os.Getenv("DISPLAY") != "":
+		cmd = exec.CommandContext(ctx, "xclip", "-selection", "clipboard", "-in")
+	default:
+		return errNoCopier
+	}
+	cmd.Stdin = strings.NewReader(text)
+	// no pipe for its output: wl-copy and xclip leave a child serving the clipboard, holding a pipe open
+	if err := cmd.Run(); err != nil {
+		var missing *exec.Error
+		if errors.As(err, &missing) {
+			return errNoCopier
+		}
+		return err
+	}
+	return nil
+}
+
+// copyOut puts text on the clipboard two ways: the system's program, and OSC 52, which reaches over ssh
+func (m *model) copyOut(text string) tea.Cmd {
+	write := m.copyText
+	lines := strings.Count(text, "\n") + 1
+	osc52 := len(text) <= osc52Room
+	system := func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), clipWait)
+		defer cancel()
+		return copiedMsg{lines: lines, err: write(ctx, text), osc52: osc52}
+	}
+	if !osc52 {
+		return system
+	}
+	return tea.Batch(tea.SetClipboard(text), system)
+}
+
+// copiedSaid is what the footer says about a copy, honest about which clipboard took it
+func copiedSaid(msg copiedMsg) (string, bool) {
+	what := "1 line"
+	if msg.lines != 1 {
+		what = fmt.Sprintf("%d lines", msg.lines)
+	}
+	switch {
+	case msg.err == nil:
+		return "copied " + what, true
+	case msg.osc52 && errors.Is(msg.err, errNoCopier):
+		return "copied " + what + " through the terminal", true
+	case msg.osc52:
+		return "copied " + what + " through the terminal; the clipboard program failed: " + msg.err.Error(), false
+	}
+	return "not copied: too long for the terminal, and " + msg.err.Error(), false
+}
