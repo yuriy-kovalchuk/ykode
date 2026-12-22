@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,8 +19,10 @@ type toolsScreen struct {
 
 func (m *model) openTools() {
 	specs := m.agent.Specs()
-	s := &toolsScreen{chooser: newChooser("tools", "the model may call these",
-		"type to narrow · ↑/↓ moves · esc closes"), specs: specs}
+	s := &toolsScreen{chooser: newChooser("tools", "tools the model may call",
+		"type to narrow · ↑/↓ moves · tab reads it · esc closes"), specs: specs}
+	s.readHint = "↑/↓ scrolls · ←/→ another one · esc goes back"
+	s.read, s.roomy = s.whole, true
 	for _, spec := range specs {
 		s.total += spec.Bytes
 	}
@@ -49,19 +53,36 @@ func (s *toolsScreen) toolDetail(id string) []string {
 			share = spec.Bytes * 100 / s.total
 		}
 		return []string{
-			spec.Name,
-			fmt.Sprintf("%d bytes in every request, %d%% of the %d the tools cost to describe", spec.Bytes, share, s.total),
+			styleAccent.Render(spec.Name),
+			styleDim.Render(fmt.Sprintf("%d bytes in every request, %d%% of the %d the tools cost to describe", spec.Bytes, share, s.total)),
+			"", spec.About,
 		}
 	}
 	return nil
 }
 
-// nothingToChoose says what this list is: read it, or narrow it. Enter is not asked to do anything.
+// whole is what the model is told about a tool: the description, then the arguments it may pass
+func (s *toolsScreen) whole(id string, width int) []string {
+	for _, spec := range s.specs {
+		if spec.Name != id {
+			continue
+		}
+		rows := append(wrap(spec.About, width), "", styleAccent.Render("arguments"))
+		var schema bytes.Buffer
+		if json.Indent(&schema, spec.Schema, "", "  ") != nil {
+			return append(rows, wrapKept(string(spec.Schema), width)...)
+		}
+		return append(rows, wrapKept(schema.String(), width)...)
+	}
+	return nil
+}
+
+// pick says what this list is for: reading it, or narrowing it
 func (s *toolsScreen) pick(id string) (tea.Cmd, overlayNext) {
 	if id == "" {
 		return nil, stayOpen
 	}
-	s.note = "nothing to choose here: this list is to read"
+	s.note = "nothing to choose here: tab reads what the model is told"
 	return nil, stayOpen
 }
 

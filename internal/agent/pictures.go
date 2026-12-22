@@ -39,6 +39,9 @@ func pictureRefs(ask string) []string {
 	return paths
 }
 
+// PicturesNamed counts the pictures an ask names, for a screen to say before it is sent; none is opened
+func PicturesNamed(ask string) int { return len(pictureRefs(ask)) }
+
 // picturesIn reads what the ask names; the user typed the path, so it may lie outside the project
 func (a *Agent) picturesIn(ask string) []llm.Attachment {
 	var attached []llm.Attachment

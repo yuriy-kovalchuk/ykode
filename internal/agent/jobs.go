@@ -10,9 +10,11 @@ import (
 
 const jobsUsage = "usage: /jobs [start COMMAND | logs ID | cancel ID]"
 
+var errNoJobs = errors.New("background jobs are not configured")
+
 func (a *Agent) jobsCommand(arg string) (string, error) {
 	if a.opts.Jobs == nil {
-		return "", errors.New("background jobs are not configured")
+		return "", errNoJobs
 	}
 	action, rest, _ := strings.Cut(strings.TrimSpace(arg), " ")
 	switch action {
@@ -54,6 +56,31 @@ func (a *Agent) jobsCommand(arg string) (string, error) {
 	default:
 		return "", errors.New(jobsUsage)
 	}
+}
+
+// Jobs are this invocation's background commands in start order, for a screen that shows them.
+func (a *Agent) Jobs() []tools.Job {
+	if a.opts.Jobs == nil {
+		return nil
+	}
+	return a.opts.Jobs.List()
+}
+
+// JobLog is the end of what one background command printed.
+func (a *Agent) JobLog(id string) (string, error) {
+	if a.opts.Jobs == nil {
+		return "", errNoJobs
+	}
+	return a.opts.Jobs.Log(id)
+}
+
+// CancelJob asks one background command to stop.
+func (a *Agent) CancelJob(id string) error {
+	if a.opts.Jobs == nil {
+		return errNoJobs
+	}
+	_, err := a.opts.Jobs.Cancel(id)
+	return err
 }
 
 func formatJobs(list []tools.Job) string {

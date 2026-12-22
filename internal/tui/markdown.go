@@ -75,7 +75,7 @@ func block(node ast.Node, src []byte, width int, code *codeCache) []string {
 	switch n := node.(type) {
 	case *ast.Heading:
 		// the answer's title is underlined, its sections bold, and what is under them bold and slanted
-		return wrap(inline(n, src, ink{bold: true, underline: n.Level == 1, italic: n.Level > 2}), width-2)
+		return wrap(inline(n, src, ink{bold: true, underline: n.Level == 1, italic: n.Level > 2, heading: true}), width-2)
 	case *ast.FencedCodeBlock:
 		return codeRows(n, src, width, string(n.Language(src)), fenceClosed(n, src), code)
 	case *ast.CodeBlock:
@@ -88,7 +88,7 @@ func block(node ast.Node, src []byte, width int, code *codeCache) []string {
 			rows = append(rows, block(child, src, width-4, code)...)
 		}
 		for i, row := range rows {
-			rows[i] = "  " + styleDim.Render("┊ ") + row
+			rows[i] = "  " + styleGutter.Render("┊ ") + row
 		}
 		return rows
 	case *ast.List:
@@ -129,7 +129,7 @@ func listRows(list *ast.List, src []byte, width int, code *codeCache, nested boo
 		pad := strings.Repeat(" ", lipgloss.Width(lead))
 		for i, row := range body {
 			if i == 0 {
-				rows = append(rows, lead+row)
+				rows = append(rows, styleBullet.Render(lead)+row)
 				continue
 			}
 			rows = append(rows, pad+row)
@@ -212,7 +212,7 @@ func gutterRows(lines []string, width int, mark string) []string {
 }
 
 // ink writes a run of words once with all that holds for it, since marks nest and styles leak
-type ink struct{ bold, italic, code, struck, underline bool }
+type ink struct{ bold, italic, code, struck, underline, heading bool }
 
 func (k ink) write(words string) string {
 	if k == (ink{}) || words == "" {
@@ -221,6 +221,9 @@ func (k ink) write(words string) string {
 	style := lipgloss.NewStyle().Bold(k.bold).Italic(k.italic)
 	if k.code {
 		style = style.Inherit(styleCode)
+	}
+	if k.heading && !k.code {
+		style = style.Inherit(styleHeading)
 	}
 	written := style.Render(words)
 	// underline and strike are opened by hand: lipgloss writes an escape per character

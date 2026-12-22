@@ -18,6 +18,13 @@ const (
 	messageRight = 1
 )
 
+// what opens each kind of message; selection.go leaves these out of a copy
+const (
+	answerMark = "◆"
+	headMark   = "╭ "
+	doneLead   = "╰─ "
+)
+
 // rows is the session as one element per row, drawing again only the blocks that changed
 func (t *transcript) rows(width int) []string {
 	if width != t.width || t.gen != paletteGen {
@@ -30,7 +37,10 @@ func (t *transcript) rows(width int) []string {
 		t.rowStart = t.rowStart[:t.stale]
 	}
 	for i := len(t.rowStart); i < len(t.entries); i++ {
-		t.rowStart = append(t.rowStart, len(t.rowsCache))
+		t.rowStart = append(t.rowStart, len(t.rowsCache)) // before the blank row, which is drawn again with its entry
+		if i > 0 && t.entries[i-1].who == whoTool && (t.entries[i].who == whoAnswer || t.entries[i].who == whoThink) {
+			t.rowsCache = append(t.rowsCache, "") // the calls stand apart from what is said after them
+		}
 		t.rowsCache = append(t.rowsCache, t.draw(&t.entries[i], width)...)
 	}
 	t.stale = len(t.entries)
@@ -52,31 +62,31 @@ func (t *transcript) draw(e *entry, width int) []string {
 	case whoUser:
 		return append(promptRows(*e, width), "") // the card: edge to edge
 	case whoAnswer:
-		return append(e.laid.draw(e.text, inner, messageLead), "")
+		rows := append(e.laid.draw(e.text, inner, messageLead), "") // a slice of its own, so the kept rows stay unmarked
+		if words, ok := strings.CutPrefix(rows[0], messageLead); ok {
+			rows[0] = styleAccent.Render(answerMark) + " " + words
+		}
+		return rows
 	case whoSummary:
-		rows := []string{messageLead + styleDim.Render("  the older turns, folded into this")}
+		rows := []string{messageLead + styleGutter.Render(headMark) + styleDim.Render("the older turns, folded into this")}
 		return append(append(rows, e.laid.draw(e.text, inner, messageLead)...), "")
 	case whoThink:
 		// the gutter is laid on after the wrap, so the wrap keeps room for it on any screen
-		return append(e.thought.draw(e.text, max(inner-4, 1), thinkingRow), "")
+		rows := []string{messageLead + styleGutter.Render(headMark+"thinking")}
+		return append(append(rows, e.thought.draw(e.text, max(inner-4, 1), thinkingRow)...), "")
 	}
 	var rows []string
 	switch e.who {
 	case whoOutput:
 		rows = append(indent(wrapKept(e.text, max(inner-2, 1)), "  "), "")
 	case whoDone:
-		rows = []string{styleOK.Render("╰ ✓ ") + styleBold.Render("done in "+duration(e.took)) + styleDim.Render(" · "+clock(e.at)), ""}
+		rows = []string{doneRow(e, inner), ""}
 	case whoNotice:
 		for _, row := range wrap(screenRow(e.text, noticeChars), max(inner-2, 1)) {
 			rows = append(rows, styleDim.Render("· "+row))
 		}
 	case whoTool:
-		rows = append(rows, toolRow(*e, inner))
-		if t.whole {
-			rows = append(rows, fullRows(e.call, t.root, inner)...)
-		}
-		rows = append(rows, changeRows(e.call.change, 0, inner)...)
-		rows = append(rows, tailRows(e.call.tail, e.call.note, inner)...)
+		rows = append(rows, t.callRows(e, inner)...)
 	case whoDraft:
 		rows = draftRows(drafted(e), t.root, inner)
 	}
@@ -99,27 +109,51 @@ func promptRows(e entry, width int) []string {
 	if at := clock(e.at); at != "" {
 		when = styleDim.Render(at)
 	}
-	return card(styleAccent.Render("you"), when, wrap(strings.TrimSpace(e.text), max(width-4, 1)), width)
+	body := wrap(strings.TrimSpace(e.text), max(width-4, 1))
+	if width < 5 {
+		return body
+	}
+	left, right := fadeAsk[0].Render("│"), fadeAsk[len(fadeAsk)-1].Render("│")
+	if len(fadeAsk) < fadeSteps {
+		right = left // an edge that does not fade ends in the colour it began in
+	}
+	rows := []string{boxEdge("╭─", "─╮", styleAccent.Render("you"), when, width, fadeAsk, -1)}
+	for _, line := range body {
+		rows = append(rows, left+" "+padTo(inkTokens(line, false), width-4)+" "+right)
+	}
+	return append(rows, cutToWidth(shadeRun([]rune("╰"+strings.Repeat("─", width-2)+"╯"), 0, width, fadeAsk, -1, false), width))
+}
+
+// doneRow ends a turn: how long it took and when it ended, on a rule fading across the session
+func doneRow(e *entry, width int) string {
+	said := styleOK.Render("✓ ") + styleBold.Render("done in "+duration(e.took)) + styleDim.Render(" · "+clock(e.at))
+	line := []rune(strings.Repeat("─", max(width, 0)))
+	from := lipgloss.Width(doneLead) + lipgloss.Width(said) + 1
+	return cutToWidth(fadeDone[0].Render(doneLead)+said+" "+shadeRun(line, from, len(line), fadeDone, -1, false), max(width, 1))
 }
 
 // toolRow is one call on one row: mark, bold tool name, what it touched, and nothing else
 func toolRow(e entry, width int) string {
-	mark, ink := "▸", styleDim // asked for, and not answered yet
+	mark, ink, rail := "▸", styleWorking, styleRail // asked for, and not answered yet
 	switch {
 	case e.failed:
-		mark, ink = "✗", styleBad
+		mark, ink, rail = "✗", styleBad, styleBad
 	case !e.asked:
-		mark, ink = "✓", styleOK
+		mark, ink, rail = "✓", styleOK, styleBorder
 	}
-	return callHead(mark, ink, e.tool, e.call.note, width)
+	return callHead(mark, ink, rail, e.tool, e.call.note, width)
 }
 
 // callHead is a call's one row: its mark, its name, and a note cut so the row never wraps.
-func callHead(mark string, ink lipgloss.Style, tool, note string, width int) string {
+func callHead(mark string, ink, rail lipgloss.Style, tool, note string, width int) string {
 	name := padTo(tool, toolNameWidth)
 	room := max(width-toolRowMark-lipgloss.Width(name), toolRowArgs)
 	note = cutToWidth(screenRow(note, noticeChars), room)
-	return styleRail.Render("┃") + " " + ink.Render(mark) + " " + styleBold.Render(name) + " " + styleDim.Render(note)
+	touched, said, more := strings.Cut(note, " · ")
+	if more {
+		said = " · " + said
+	}
+	return rail.Render("┃") + " " + ink.Render(mark) + " " + styleBold.Render(name) + " " + touched + styleDim.Render(said)
 }
 
 // toolNameWidth lines the tools' names up in a column: the longest one ykode has, exec_command.
@@ -128,7 +162,7 @@ const toolNameWidth = 12
 // draftRows is a call being written: its head, then the newest lines of what it writes.
 func draftRows(d draft, root string, width int) []string {
 	shown, written, bytes := d.preview()
-	rows := []string{callHead("✎", styleAccent, d.tool, draftHead(shorten(d.target(), root), written, bytes), width)}
+	rows := []string{callHead("✎", styleAccent, styleRail, d.tool, draftHead(shorten(d.target(), root), written, bytes), width)}
 	for _, line := range shown {
 		rows = append(rows, gutterMark()+styleDim.Render(cutToWidth(line, width-4)))
 	}

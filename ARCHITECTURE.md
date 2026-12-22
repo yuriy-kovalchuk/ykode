@@ -484,8 +484,10 @@ fails the whole request on most servers.
 
 ## 10. Steering: typing into a run that is running
 
-Nothing interrupts a round-trip. Asks typed mid-run queue, and are appended between round-trips,
-which is why the loop calls `prepareTurn` first:
+Asks typed mid-run queue, and are appended between round-trips, which is why the loop calls `prepareTurn`
+first. `enter` leaves the request in flight alone, as drawn here. `ctrl+enter`, or `enter` on an empty box,
+calls `SendNow`: it cancels that request, nothing of the stopped reply is kept, and the loop asks again with
+the queued asks added, so one server slot is enough. A tool that is running is left to finish.
 
 ```mermaid
 sequenceDiagram
@@ -500,7 +502,7 @@ sequenceDiagram
   Note over A,M: the request in flight is untouched
   Note over A: the round-trip ends, its tool calls run
   A->>A: prepareTurn: takeWaiting() releases the lock before reading pictures,<br/>since telling you about one emits
-  A->>A: add as a user message, it becomes the task, emit Steered
+  A->>A: add as a user message, protected beside the original task, emit Steered
   A->>M: next request carries it
 ```
 

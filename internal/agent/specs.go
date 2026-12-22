@@ -10,15 +10,17 @@ import (
 
 // Spec is one tool as the model sees it: its name and what its description costs it.
 type Spec struct {
-	Name  string
-	Bytes int
+	Name   string
+	Bytes  int
+	About  string          // the description the model reads
+	Schema json.RawMessage // the arguments it may pass
 }
 
 // Specs lists what the model may call, in the order the server receives it.
 func (a *Agent) Specs() []Spec {
 	var out []Spec
 	for _, s := range a.specs() {
-		out = append(out, Spec{Name: s.Function.Name, Bytes: specBytes(s)})
+		out = append(out, Spec{Name: s.Function.Name, Bytes: specBytes(s), About: s.Function.Description, Schema: s.Function.Parameters})
 	}
 	return out
 }

@@ -45,13 +45,9 @@ func (c *confirm) keys(msg tea.Msg) (tea.Cmd, overlayNext, bool) {
 }
 
 func (c *confirm) view(width, height int) string {
-	inner := overlayInner(width)
-	lines := []string{
-		setupTitle.Render("ykode · " + c.title),
-		"",
-		styleBold.Render(c.ask),
-		"",
-		setupDim.Render(shortenHint("y or enter does it · n or esc leaves it", inner)),
+	body := []string{""}
+	for _, row := range wrap(c.ask, overlayInner(width)) {
+		body = append(body, styleBold.Render(row))
 	}
-	return place(width, height, strings.Join(lines, "\n"))
+	return dialog(width, height, "ykode · "+c.title, "", append(body, ""), "enter does it · esc leaves it")
 }

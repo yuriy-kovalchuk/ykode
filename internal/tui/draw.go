@@ -66,5 +66,10 @@ func (m *model) render() string {
 		return m.picker.view(m.width, m.height)
 	}
 	// stacked by hand: both blocks already stop at the edge, so JoinVertical would remeasure them
+	if len(m.log.entries) == 0 {
+		if hello := m.welcome(); hello != nil {
+			return strings.Repeat("\n", topRows) + strings.Join(hello, "\n") + "\n" + m.screenBottom()
+		}
+	}
 	return strings.Repeat("\n", topRows) + m.view.painted(m.sel.paint) + "\n" + m.screenBottom()
 }

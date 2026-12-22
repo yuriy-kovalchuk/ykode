@@ -27,7 +27,7 @@ type modelsFoundMsg struct {
 func (m *model) openModels() tea.Cmd {
 	s := &modelScreen{
 		chooser: newChooser("model", "models on this server",
-			"enter switches to it · type to narrow · ↑/↓ moves · esc closes"),
+			"type to narrow · ↑/↓ moves · enter switches to it · esc closes"),
 		current: m.agent.Model(),
 		waiting: true,
 	}

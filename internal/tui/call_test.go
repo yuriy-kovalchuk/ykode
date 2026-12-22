@@ -2,8 +2,14 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 )
 
 // a read says what it read, on one row: the file it opened is not printed into the session
@@ -188,5 +194,73 @@ func TestAWholeCommandRepeatsNothingAndKeepsItsLines(t *testing.T) {
 		if !strings.Contains(view, line) {
 			t.Errorf("the heredoc lost the line %q:\n%s", line, view)
 		}
+	}
+}
+
+// a cut command says which key shows it, and one that fits says nothing
+func TestOnlyACutCommandOffersToExpand(t *testing.T) {
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	runCommand(m, "go vet ./...", "ok")
+	if view := stripCodes(m.render()); strings.Contains(view, "ctrl+r") {
+		t.Errorf("a command shown whole offers to expand:\n%s", view)
+	}
+	runCommand(m, "echo "+strings.Repeat("word ", 40)+"tail-end", "ok")
+	if row := rowHolding(stripCodes(m.render()), "▸ ctrl+r"); !strings.Contains(row, "echo word") || ansi.StringWidth(row) > 100 {
+		t.Errorf("the cut command's row is %q", row)
+	}
+}
+
+func runCommand(m *model, command, result string) {
+	args, _ := json.Marshal(map[string]string{"command": command})
+	m.handle(agent.Event{Kind: agent.ToolStart, Tool: "exec_command", Args: string(args)})
+	m.handle(agent.Event{Kind: agent.ToolEnd, Tool: "exec_command", Args: string(args), Text: result})
+}
+
+// a click opens the one command under it and a second folds it; ctrl+r then speaks for all of them again
+func TestAClickExpandsOneCommand(t *testing.T) {
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	runCommand(m, "echo first "+strings.Repeat("word ", 40)+"end-one", "ok")
+	runCommand(m, "echo second "+strings.Repeat("word ", 40)+"end-two", "ok")
+	shows := func() [2]bool {
+		view := stripCodes(m.render())
+		return [2]bool{strings.Contains(view, "end-one"), strings.Contains(view, "end-two")}
+	}
+	x, y := cellOf(t, m, "echo second")
+	click(m, x, y)
+	if got := shows(); got != [2]bool{false, true} {
+		t.Fatalf("a click on the second command shows %v", got)
+	}
+	if _, now := cellOf(t, m, "echo second"); now != y {
+		t.Errorf("the clicked row moved from %d to %d", y, now)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	if got := shows(); got != [2]bool{true, true} {
+		t.Errorf("ctrl+r after a click shows %v, want both", got)
+	}
+	click(m, x, y) // now a row of the first command's text, which is not a row to press
+	x, y = cellOf(t, m, "echo first")
+	click(m, x, y)
+	if got := shows(); got != [2]bool{false, true} {
+		t.Errorf("a click with every command open shows %v, want the first folded", got)
+	}
+}
+
+// a failure keeps its last lines short until its call is expanded
+func TestExpandingAFailureShowsTheRestOfWhatItKept(t *testing.T) {
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+	var out strings.Builder
+	for i := range 20 {
+		fmt.Fprintf(&out, "line %02d\n", i)
+	}
+	runCommand(m, "make", out.String()+"[exit status 2]")
+	if view := stripCodes(m.render()); strings.Contains(view, "line 05") || !strings.Contains(view, "▸ ctrl+r") {
+		t.Fatalf("the failure is not cut, or does not say so:\n%s", view)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	if view := stripCodes(m.render()); !strings.Contains(view, "line 05") {
+		t.Errorf("expanding left the failure cut:\n%s", view)
 	}
 }

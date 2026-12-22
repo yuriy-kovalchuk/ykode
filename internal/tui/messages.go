@@ -15,6 +15,9 @@ type askMsg struct {
 
 type runDoneMsg struct{ err error }
 
+// quitLapsedMsg takes back a ctrl+c that was not pressed again in time.
+type quitLapsedMsg struct{ gen int }
+
 type compactDoneMsg struct{ freed int } // the summary the model wrote for /compact
 
 // branchTickMsg is the screen asking again whether the project changed branch.

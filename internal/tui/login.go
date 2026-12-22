@@ -31,14 +31,20 @@ func newLoginScreen(save func(string) error) *loginScreen {
 }
 
 func (s *loginScreen) view(width, height int) string {
-	body := setupTitle.Render("ykode · LiteLLM API key") + "\n\n" +
-		setupDim.Render("Enter a bearer key. It is saved in "+shortenHome(home.AuthFile())+" with 0600 permissions.") + "\n\n" +
-		field("API key", s.input.View(), true) + "\n\n"
-	if s.err != "" {
-		body += setupError.Render(s.err) + "\n\n"
+	inner := overlayInner(width)
+	body := []string{""}
+	about := "Enter a bearer key. It is saved in " + shortenHome(home.AuthFile()) + " with 0600 permissions."
+	for _, row := range wrap(about, inner) {
+		body = append(body, setupDim.Render(row))
 	}
-	body += setupDim.Render("enter saves · esc cancels")
-	return place(width, height, body)
+	body = append(append(body, ""), strings.Split(field("API key", s.input.View(), true), "\n")...)
+	body = append(body, "")
+	if s.err != "" {
+		for _, row := range wrap(s.err, inner) {
+			body = append(body, setupError.Render(row))
+		}
+	}
+	return dialog(width, height, "ykode · LiteLLM API key", "", body, "enter saves · esc cancels")
 }
 
 func (s *loginScreen) keys(msg tea.Msg) (tea.Cmd, overlayNext, bool) {

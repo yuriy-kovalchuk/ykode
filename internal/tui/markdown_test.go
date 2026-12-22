@@ -157,7 +157,7 @@ func TestLinesTheModelBrokeStayBroken(t *testing.T) {
 // blocks stand apart: two paragraphs that run into each other read as one
 func TestBlocksOfAnAnswerStandApart(t *testing.T) {
 	got := markdown("the first thing.\n\nthe second thing.\n\n- a list\n", 60)
-	if want := "the first thing.\n\nthe second thing.\n\n  • a list"; got != want {
+	if want := "the first thing.\n\nthe second thing.\n\n  • a list"; stripCodes(got) != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
 }

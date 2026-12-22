@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" alt="ykode icon" width="96">
+
 # ykode
 
 ykode is a learning project: a terminal coding agent written in Go, built to understand how coding
@@ -48,7 +50,7 @@ ykode --continue last            # pick the last conversation up again
 
 The default server is `http://127.0.0.1:8080/v1`. The context window is read from the server; 16k
 tokens is the practical floor for a coding session, and 32k or more is comfortable. `/settings`
-changes everything else, `/help` lists the commands and `?` lists the keys.
+changes everything else, `/help` lists the commands and `f1` lists the keys.
 
 ## Documentation
 

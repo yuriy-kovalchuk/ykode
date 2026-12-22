@@ -29,7 +29,9 @@ It is not a settings knob and is not shown in settings, logs, transcripts, or co
 whether it applies now or at the next start, and opens the editor its kind wants: a switch turns over on
 enter, a choice lists its options (the thinking levels, the themes with their colours)
 and `←`/`→` steps through them, the tools list is a checklist, and a number or a length of time is
-typed and checked before it is written. `r` takes any setting back to its default.
+typed and checked before it is written. Typing finds a setting by its name, its key or what it does, and
+`delete` takes one back to its default. The details say the value now, the default, where the value came from
+and when a change applies.
 
 ## Every knob
 
@@ -97,4 +99,5 @@ well-known schemes — `dracula`, `nord`, `solarized-dark`, `solarized-light`, `
 `gruvbox-light`, `catppuccin-mocha`, `catppuccin-latte`, `tokyo-night`, `one-dark`, `monokai` — and
 each repaints the terminal's background and text colour while the screen is up, so it looks the same on
 any terminal; leaving puts the terminal's own colours back. A theme applies at once: on `/settings`,
-←/→ on the `theme` row steps through them.
+`enter` on the `theme` row lists them, and each is drawn as the cursor passes over it; `esc` goes back to
+the one in use. ←/→ on the row steps through them.

@@ -46,6 +46,7 @@ func press(m *setupModel, keys ...tea.KeyPressMsg) {
 var (
 	enter = tea.KeyPressMsg{Code: tea.KeyEnter}
 	down  = tea.KeyPressMsg{Code: tea.KeyDown}
+	tab   = tea.KeyPressMsg{Code: tea.KeyTab}
 	esc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 	space = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 )

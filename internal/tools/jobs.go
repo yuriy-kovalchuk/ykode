@@ -294,3 +294,14 @@ func (m *JobManager) wait(record *jobRecord, file *os.File) {
 	}
 	close(record.done)
 }
+
+// Active says a job's command has not ended yet.
+func (j Job) Active() bool { return j.State == JobRunning || j.State == JobCancelling }
+
+// Ran is how long a job has run by now, or how long it took once it ended.
+func (j Job) Ran(now time.Time) time.Duration {
+	if !j.FinishedAt.IsZero() {
+		now = j.FinishedAt
+	}
+	return now.Sub(j.StartedAt)
+}

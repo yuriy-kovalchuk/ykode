@@ -32,8 +32,8 @@ func TestCtrlCCancelsARunBeforeItQuits(t *testing.T) {
 	}
 
 	m.running = false
-	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd == nil {
-		t.Error("ctrl+c should quit once nothing is running")
+	if m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); !m.quitAsked {
+		t.Error("ctrl+c should offer to quit once nothing is running")
 	}
 }
 
@@ -120,15 +120,6 @@ func TestTheArrowsAreNotAScrollKey(t *testing.T) {
 		m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 		if want := bottom - height; m.view.at != want {
 			t.Errorf("pgup with %q in the box left the session at %d, want %d", typed, m.view.at, want)
-		}
-		m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
-		if want := bottom - height - height/2; m.view.at != want {
-			t.Errorf("ctrl+u with %q in the box left the session at %d, want %d", typed, m.view.at, want)
-		}
-		m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-		if m.view.at != bottom-height {
-			t.Errorf("ctrl+d with %q in the box left the session at %d, want %d",
-				typed, m.view.at, bottom-height)
 		}
 		m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 		if !m.view.atBottom() {
@@ -357,18 +348,50 @@ func TestCtrlKAndCtrlWKillWhatTheyPointAt(t *testing.T) {
 	}
 }
 
-// ctrl+u stays the transcript's: killing a line is ctrl+k's work, and one key does one job
-func TestCtrlUScrollsWithTextInTheBox(t *testing.T) {
+// with text in the box ctrl+u and ctrl+d edit it as a shell does; on an empty box they still scroll
+func TestCtrlUEditsAPromptBeingWritten(t *testing.T) {
 	m := longSession(t)
-	typeText(m, "beta gamma")
 	before := m.view.at
-
+	typeText(m, "beta gamma")
+	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	if got := m.input.Value(); got != "" || m.view.at != before {
+		t.Errorf("ctrl+u left %q and moved the session from %d to %d", got, before, m.view.at)
+	}
 	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	if m.view.at != before-m.pageRows(true) {
-		t.Errorf("ctrl+u moved the transcript from row %d to %d, want half a page up", before, m.view.at)
+		t.Errorf("ctrl+u on an empty box left the session at %d, want half a page up from %d", m.view.at, before)
 	}
-	if got := m.input.Value(); got != "beta gamma" {
-		t.Errorf("ctrl+u edited the prompt, leaving %q", got)
+}
+
+// one ctrl+c at an idle prompt only asks; another key, or time, takes the asking back
+func TestQuittingTakesTwoCtrlCInARow(t *testing.T) {
+	ctrlC := tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	typeText(m, "a draft")
+	m.Update(ctrlC)
+	if !m.quitAsked || !strings.Contains(stripCodes(m.render()), "ctrl+c again quits") || m.input.Value() != "a draft" {
+		t.Fatalf("the first ctrl+c did not ask, or lost the draft:\n%s", stripCodes(m.render()))
+	}
+	m.Update(typedKeys("x"))
+	if m.quitAsked {
+		t.Error("typing on did not take the asking back")
+	}
+	m.Update(ctrlC)
+	old := quitLapsedMsg{gen: m.quitGen - 1}
+	if m.Update(old); !m.quitAsked {
+		t.Error("an earlier press's timer took back a later one")
+	}
+	if m.Update(quitLapsedMsg{gen: m.quitGen}); m.quitAsked {
+		t.Error("the asking never lapses")
+	}
+	m.Update(ctrlC)
+	_, cmd := m.Update(ctrlC)
+	if cmd == nil {
+		t.Fatal("the second ctrl+c did nothing")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("the second ctrl+c did not quit")
 	}
 }
 
@@ -384,7 +407,7 @@ func TestCtrlRShowsTheCommandsWhole(t *testing.T) {
 	if m.log.whole {
 		t.Error("a second ctrl+r did not fold them back")
 	}
-	if !strings.Contains(fmt.Sprint(keyGroups), "commands whole") {
+	if !strings.Contains(fmt.Sprint(keyGroups), "expand commands") {
 		t.Error("? does not list ctrl+r")
 	}
 }

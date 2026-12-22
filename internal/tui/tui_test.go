@@ -308,7 +308,7 @@ func TestTwoPromptsInARowBothRun(t *testing.T) {
 
 // the newline chords as the terminal sends them start a new line, and a plain return still sends
 func TestTheNewlineChordsArriveAsTheTerminalSendsThem(t *testing.T) {
-	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one", "answer two", "answer three"}})
+	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one", "answer two"}})
 	defer server.Close()
 	hub := NewHub()
 	a := agent.New(llm.NewClient(server.URL+"/v1"), tools.NewRegistry(), "test-model",
@@ -326,9 +326,8 @@ func TestTheNewlineChordsArriveAsTheTerminalSendsThem(t *testing.T) {
 	}()
 
 	chords := []struct{ name, bytes, answer string }{
-		{"kitty ctrl+enter", "\x1b[13;5u", "answer one"},
-		{"kitty shift+enter", "\x1b[13;2u", "answer two"},
-		{"xterm ctrl+enter", "\x1b[27;5;13~", "answer three"},
+		{"kitty shift+enter", "\x1b[13;2u", "answer one"},
+		{"ctrl+j", "\n", "answer two"},
 	}
 	for _, c := range chords {
 		writeKeys(t, keys, "top"+c.bytes+"bottom\r")
@@ -454,6 +453,23 @@ func TestAnAskTypedMidRunReachesTheModelInThatRun(t *testing.T) {
 
 // enter on an empty box sends what waits at once: the reply in flight stops rather than finishing first
 func TestEnterOnAnEmptyBoxSendsAWaitingAskNow(t *testing.T) {
+	sendsNow(t, func(keys *os.File, screen *lockedBuffer) {
+		writeKeys(t, keys, "and the tests too\r")
+		waitFor(t, screen, "enter sends now")
+		writeKeys(t, keys, "\r") // the first reply is still held: only sending now gets past it
+	})
+}
+
+// ctrl+enter does both in one press, as either kind of terminal reports it
+func TestCtrlEnterSendsAnAskNow(t *testing.T) {
+	for _, chord := range []string{"\x1b[13;5u", "\x1b[27;5;13~"} {
+		sendsNow(t, func(keys *os.File, _ *lockedBuffer) { writeKeys(t, keys, "and the tests too"+chord) })
+	}
+}
+
+// sendsNow holds a first reply open and checks that what typed does gets an ask past it
+func sendsNow(t *testing.T, typed func(keys *os.File, screen *lockedBuffer)) {
+	t.Helper()
 	stub := &stubPaused{release: make(chan struct{})}
 	server := httptest.NewServer(stub)
 	defer server.Close()
@@ -479,9 +495,7 @@ func TestEnterOnAnEmptyBoxSendsAWaitingAskNow(t *testing.T) {
 	for stub.asked() == 0 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	writeKeys(t, keys, "and the tests too\r")
-	waitFor(t, screen, "enter sends now")
-	writeKeys(t, keys, "\r") // the first reply is still held: only sending now gets past it
+	typed(keys, screen)
 	waitFor(t, screen, "answered while you waited")
 	if !strings.Contains(stripCodes(screen.String()), "stopped the reply to send what you typed now") || !stub.carries("and the tests too") {
 		t.Errorf("the waiting ask was not sent at once:\n%s", stripCodes(screen.String()))

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -10,12 +12,18 @@ func (m *model) handleKey(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if press, ok := msg.(tea.KeyPressMsg); ok {
 		key = press.String()
 	}
-	switch {
-	case key == "enter":
+	if key != "ctrl+c" && key != "" {
+		m.quitAsked = false // any other key says the session goes on
+	}
+	switch key {
+	case "enter", "ctrl+enter":
 		m.suggest = nil
 		if m.awaitingWords() {
 			m.answerWords() // the model asked in words, so the box is what answers
 			return m, nil
+		}
+		if key == "ctrl+enter" {
+			return m.submitNow()
 		}
 		return m.submit()
 	}
@@ -50,7 +58,7 @@ func (m *model) sessionKey(key string) (tea.Cmd, bool) {
 			m.cancelRun()
 			return nil, true
 		}
-		return tea.Quit, true
+		return m.askToQuit(), true
 	case "esc":
 		switch {
 		case m.suggest != nil:
@@ -64,8 +72,8 @@ func (m *model) sessionKey(key string) (tea.Cmd, bool) {
 			return nil, false
 		}
 		return nil, true
-	case "ctrl+_", "ctrl+/":
-		// the list must open while a prompt is half typed, which ? cannot; ctrl+/ arrives as ctrl+_
+	case "f1", "ctrl+/", "ctrl+_", "ctrl+shift+7", "ctrl+shift+/":
+		// f1 is on every layout; ctrl+/ comes as ctrl+_ from old terminals, as ctrl+shift+7 where / is shift+7
 		m.toggleKeys()
 	case "ctrl+o":
 		m.planFolded = !m.planFolded
@@ -86,7 +94,7 @@ func (m *model) sessionKey(key string) (tea.Cmd, bool) {
 		if m.input.Value() != "" {
 			return nil, false // a question mark in a prompt is typed
 		}
-		m.toggleKeys()
+		m.toggleKeys() // kept from before f1 was the one key for it, as is a bare end below
 	case "ctrl+end":
 		// At the live end, ctrl+end remains the input's own editing binding.
 		if m.view.atBottom() && !m.unseen {
@@ -106,15 +114,28 @@ func (m *model) sessionKey(key string) (tea.Cmd, bool) {
 	return nil, true
 }
 
+// askToQuit leaves on the second ctrl+c in a row: one key is too little to end a session on
+func (m *model) askToQuit() tea.Cmd {
+	if m.quitAsked {
+		return tea.Quit
+	}
+	m.quitAsked = true
+	m.quitGen++
+	gen := m.quitGen
+	return tea.Tick(flashFor, func(time.Time) tea.Msg { return quitLapsedMsg{gen: gen} })
+}
+
 func (m *model) toggleKeys() {
 	m.showKeys = !m.showKeys
 	m.refresh()
 }
 
-// scrollKey moves the transcript, by page or half a page; the arrows are never one of these keys,
-// so nothing about the box can take a scroll key away.
+// scrollKey moves the transcript by a page; the old half-page keys edit as a shell's do once text is typed
 func (m *model) scrollKey(key string) bool {
 	rows := 0
+	if (key == "ctrl+u" || key == "ctrl+d") && m.input.Value() != "" {
+		return false
+	}
 	switch key {
 	case "pgup":
 		rows = -m.pageRows(false)

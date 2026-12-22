@@ -10,6 +10,18 @@ import (
 	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 )
 
+// submitNow is submit with no waiting: what is typed stops the reply in flight and goes at once
+func (m *model) submitNow() (tea.Model, tea.Cmd) {
+	typed, running := strings.TrimSpace(m.input.Value()), m.running
+	_, cmd := m.submit()
+	command := strings.HasPrefix(typed, "/") && !strings.HasPrefix(typed, "/skill:")
+	if typed == "" || command || !running {
+		return m, cmd // an empty box already sent what was waiting, and nothing else had to wait
+	}
+	_, now := m.submit()
+	return m, tea.Batch(cmd, now)
+}
+
 func (m *model) submit() (tea.Model, tea.Cmd) {
 	shown := strings.TrimSpace(m.input.Value())
 
@@ -76,6 +88,13 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 			cmd := m.openSessions()
 			m.refresh()
 			return m, cmd
+		}
+		if strings.TrimSpace(text) == "/jobs" {
+			// the commands running beside the session, live; with none the text answer says how to start one
+			if cmd, some := m.openJobs(); some {
+				m.refresh()
+				return m, cmd
+			}
 		}
 		if name == "/ctx" || name == "/usage" {
 			// the screen reads these itself: figures in a box, the window's fullness shown as a bar

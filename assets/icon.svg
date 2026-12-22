@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ykode">
+  <title>ykode</title>
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#262a40"/>
+      <stop offset="1" stop-color="#12141d"/>
+    </linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="104" y1="120" x2="300" y2="400">
+      <stop offset="0" stop-color="#c4b0ff"/>
+      <stop offset="1" stop-color="#8b6cf6"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="504" height="504" rx="114" fill="url(#ground)" stroke="#4a5072" stroke-width="8"/>
+  <g fill="none" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M108 186 L165 292 M226 186 L126 384" stroke="url(#ink)"/>
+    <path d="M290 122 V328" stroke="url(#ink)"/>
+    <path d="M404 186 L334 257 L404 328" stroke="#67e8f9"/>
+  </g>
+  <rect x="268" y="376" width="158" height="30" rx="15" fill="#67e8f9"/>
+</svg>

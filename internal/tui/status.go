@@ -40,6 +40,8 @@ type status struct {
 	took      time.Duration // how long the last prompt took, once it finished
 	spinner   string
 	keysHint  bool   // say that ? shows the keys
+	quitting  bool   // ctrl+c was pressed once, and a second one leaves
+	jobs      int    // background commands still running
 	flash     string // a passing word, such as what a copy did, said before anything else on the right
 	flashBad  bool   // that word is a failure
 	width     int    // 0 leaves the two sides unaligned
@@ -122,6 +124,12 @@ func statusFacts(s status) []string {
 // statusActivity is what is happening now: the running prompt and its clock, and the server's speed.
 func statusActivity(s status) []string {
 	var now []string
+	if s.quitting {
+		now = append(now, styleWarn.Render("ctrl+c again quits"))
+	}
+	if s.jobs > 0 {
+		now = append(now, styleWorking.Render("● ")+styleDim.Render(plural(s.jobs, "job")))
+	}
 	switch {
 	case s.flash != "" && s.flashBad:
 		now = append(now, styleBad.Render(s.flash))
@@ -157,7 +165,7 @@ func statusActivity(s status) []string {
 		now = append(now, styleDim.Render("↓ ")+rate(s.decode, s.estimated))
 	}
 	if s.keysHint {
-		now = append(now, styleDim.Render("? keys"))
+		now = append(now, styleDim.Render("f1 keys"))
 	}
 	return now
 }
@@ -219,11 +227,24 @@ func (m *model) status() status {
 		usage: m.agent.Usage(), ctxSize: m.agent.CtxSize(), prefill: m.prefill,
 		room: m.agent.RoomMade(), read: m.read, readTotal: m.readTotal,
 		decode: m.decode, estimated: m.estimated, running: m.running, waiting: len(m.agent.Waiting()), took: m.took, spinner: m.spin.View(),
-		keysHint: !m.showKeys, width: m.width, flash: m.flash, flashBad: m.flashBad}
+		keysHint: !m.showKeys, width: m.width, flash: m.flash, flashBad: m.flashBad, quitting: m.quitAsked}
+	for _, job := range m.agent.Jobs() {
+		if job.Active() {
+			s.jobs++
+		}
+	}
 	if m.running {
 		s.elapsed = time.Since(m.started)
 	}
 	return s
+}
+
+// plural counts things in words: 1 job, 2 jobs
+func plural(n int, what string) string {
+	if n != 1 {
+		what += "s"
+	}
+	return fmt.Sprintf("%d %s", n, what)
 }
 
 // rate is tokens per second; a measured one says ~, until the server's exact figure replaces it

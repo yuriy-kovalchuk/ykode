@@ -312,3 +312,31 @@ func TestACopyTooLongForTheTerminalGoesOnlyToTheProgram(t *testing.T) {
 		t.Errorf("a long copy was handed to the terminal: %#v", msg)
 	}
 }
+
+// a whole answer copies as written, without the mark in its margin, and a turn's end without its rule
+func TestACopyLeavesTheMarksBehind(t *testing.T) {
+	m, got := copying(t, "first line\n\nsecond line")
+	m.log.done(time.Now(), 42*time.Second)
+	m.refresh()
+	_, top := cellOf(t, m, "first line")
+	_, bottom := cellOf(t, m, "done in")
+	drag(m, 0, top, m.width-2, bottom)
+	if want := "first line\n\nsecond line\n\n✓ done in 42s · " + clock(time.Now()); *got != want {
+		t.Errorf("the copy is %q, want %q", *got, want)
+	}
+}
+
+// thinking copied together with the answer after it: neither keeps the margin it was drawn in
+func TestThinkingAndItsAnswerCopyWithoutTheirMargins(t *testing.T) {
+	m, got := copying(t, "")
+	m.log.forget()
+	m.log.thinking("look first")
+	m.log.answer("the answer\n\nmore of it")
+	m.refresh()
+	_, top := cellOf(t, m, "thinking")
+	_, bottom := cellOf(t, m, "more of it")
+	drag(m, 0, top, m.width-2, bottom)
+	if want := "look first\n\nthe answer\n\nmore of it"; *got != want {
+		t.Errorf("the copy is %q, want %q", *got, want)
+	}
+}

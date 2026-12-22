@@ -148,6 +148,7 @@ func (m *model) release(x, y int) tea.Cmd {
 	m.dragTo(x, y)
 	m.sel.held, m.sel.drifting = false, false
 	if !m.sel.shown {
+		m.turnOver(m.sel.at.row) // a click that marked nothing opens or folds the call it landed on
 		return nil
 	}
 	text := m.selectedText()
@@ -283,18 +284,26 @@ func (m *model) selectedText() string {
 		return ""
 	}
 	var lines []string
-	var whole []bool // the line starts where its row's text does, so it shares the margin dedenting takes
+	var starts []int // the column its row's text starts at, or -1 for a line marked from further in
 	for row := a.row; row <= b.row && row < len(m.view.rows); row++ {
 		drawn := m.view.rows[row]
 		lo, hi, _ := m.sel.columns(row)
-		from, to, keep := textColumns(ansi.Strip(drawn))
+		plain := ansi.Strip(drawn)
+		from, to, keep := textColumns(plain)
 		if !keep {
 			continue
 		}
-		lines = append(lines, strings.TrimRight(cellText(drawn, max(lo, from), min(hi, to)), " "))
-		whole = append(whole, lo <= from)
+		text := cellText(drawn, max(lo, from), min(hi, to))
+		if lo == 0 && strings.HasPrefix(plain, answerMark+" ") {
+			text = strings.Replace(text, answerMark, " ", 1) // an answer's mark is drawn in its margin
+		}
+		lines = append(lines, strings.TrimRight(text, " "))
+		if lo > from {
+			from = -1
+		}
+		starts = append(starts, from)
 	}
-	return strings.Trim(dedent(lines, whole), "\n")
+	return strings.Trim(dedent(lines, starts), "\n")
 }
 
 // textColumns is where a drawn row's text lies, end exclusive: a card's sides and a gutter are drawing
@@ -305,6 +314,10 @@ func textColumns(plain string) (int, int, bool) {
 	switch {
 	case strings.HasPrefix(plain, "╭─"), strings.HasPrefix(plain, "╰─"):
 		return 0, 0, false // a card's top or bottom edge: its title and hour are not what was said
+	case strings.HasPrefix(plain, messageLead+headMark):
+		return 0, 0, false // the name over thinking or a recap
+	case strings.HasPrefix(plain, messageLead+doneLead):
+		return lead + 3, ansi.StringWidth(strings.TrimRight(plain, "─ ")), true // a turn's end, without its rule
 	case strings.HasPrefix(plain, "│ ") && strings.HasSuffix(plain, " │"):
 		return 2, width - 2, true // a row inside the ask's card
 	case strings.HasSuffix(strings.TrimRight(trimmed, " "), "│"):
@@ -338,19 +351,19 @@ func cellText(row string, lo, hi int) string {
 	return out.String()
 }
 
-// dedent takes off the margin the whole rows share, so a copied block keeps only its own indent
-func dedent(lines []string, whole []bool) string {
-	margin := -1
+// dedent takes off the margin that rows of one kind share, so a copied block keeps only its own indent
+func dedent(lines []string, starts []int) string {
+	margins := map[int]int{}
 	for i, line := range lines {
-		if whole[i] && strings.TrimSpace(line) != "" {
+		if starts[i] >= 0 && strings.TrimSpace(line) != "" {
 			lead := len(line) - len(strings.TrimLeft(line, " "))
-			if margin < 0 || lead < margin {
-				margin = lead
+			if margin, seen := margins[starts[i]]; !seen || lead < margin {
+				margins[starts[i]] = lead
 			}
 		}
 	}
 	for i, line := range lines {
-		if whole[i] && margin > 0 {
+		if margin := margins[starts[i]]; starts[i] >= 0 && margin > 0 {
 			lines[i] = line[min(margin, len(line)-len(strings.TrimLeft(line, " "))):]
 		}
 	}

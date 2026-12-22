@@ -90,24 +90,30 @@ func (s *settingsScreen) menuKey(msg tea.KeyMsg, ed settingsEditor) tea.Cmd {
 	}
 	choices := m.choices(set)
 	switch key {
-	case "esc", "q", "ctrl+c":
+	case "esc", "ctrl+c":
 		s.menu = nil
-	case "up", "k":
+		ed.previewSetting(set.Key, set.Value) // what was only looked at goes back to what is chosen
+		return nil
+	case "up":
 		m.cursor = (m.cursor + len(choices) - 1) % len(choices)
-	case "down", "j":
+	case "down":
 		m.cursor = (m.cursor + 1) % len(choices)
-	case "home":
+	case "home", "pgup":
 		m.cursor = 0
-	case "end":
+	case "end", "pgdown":
 		m.cursor = len(choices) - 1
-	case "enter", "space", " ":
+	case "enter", "space":
 		return s.choose(m, set, choices[m.cursor], ed)
-	case "d", "delete", "backspace":
+	case "delete":
 		if m.kind == menuEntries && m.cursor < len(set.Items) {
 			if s.commit(ed.removeSetting(set.Key, set.Items[m.cursor])) {
 				m.cursor = min(m.cursor, len(s.setting(set.Key).Items))
 			}
 		}
+		return nil
+	}
+	if m.kind == menuPick {
+		ed.previewSetting(set.Key, choices[m.cursor])
 	}
 	return nil
 }
@@ -181,9 +187,12 @@ func (s *settingsScreen) typingKey(msg tea.KeyMsg, set config.Setting, ed settin
 	return cmd
 }
 
-// paste types into the value being edited; with no typing box open there is nowhere for it to go
+// paste types into the value being edited, or into the search while the list is looked through
 func (s *settingsScreen) paste(msg tea.PasteMsg) tea.Cmd {
-	if s.menu == nil || (s.menu.kind != menuInput && !s.menu.typing) {
+	if s.menu == nil {
+		return s.search(msg)
+	}
+	if s.menu.kind != menuInput && !s.menu.typing {
 		return nil
 	}
 	var cmd tea.Cmd
@@ -192,7 +201,7 @@ func (s *settingsScreen) paste(msg tea.PasteMsg) tea.Cmd {
 }
 
 // view draws the menu in the pane: a title naming what it does, then its rows around the cursor
-func (m *settingMenu) view(width int, s *settingsScreen) []string {
+func (m *settingMenu) view(width, rows int, s *settingsScreen) []string {
 	set := s.setting(m.key)
 	title := settingsKey.Render(set.Label)
 	switch m.kind {
@@ -214,7 +223,7 @@ func (m *settingMenu) view(width int, s *settingsScreen) []string {
 		title += setupDim.Render("  · pick one")
 	}
 	choices := m.choices(set)
-	room := paneRows - 2
+	room := max(rows-2, 1)
 	first := min(max(m.cursor-room/2, 0), max(len(choices)-room, 0))
 	lines := []string{title, ""}
 	for i := first; i < min(first+room, len(choices)); i++ {
@@ -272,7 +281,7 @@ func choiceAbout(key, choice string, s *settingsScreen) string {
 	case "theme":
 		palette, named := theme.Named(choice)
 		if !named {
-			return setupDim.Render("follows the terminal's background")
+			return setupDim.Render("follows the terminal")
 		}
 		return swatch(palette)
 	}
@@ -310,13 +319,13 @@ func inputHelp(set config.Setting) string {
 func (m *settingMenu) hint() string {
 	switch {
 	case m.kind == menuInput:
-		return "enter saves · esc cancels"
+		return "enter saves · esc goes back"
 	case m.typing:
-		return "enter adds the entry · esc cancels"
+		return "enter adds the entry · esc goes back"
 	case m.kind == menuChecks:
-		return "space or enter switches it · ↑/↓ moves · esc done"
+		return "↑/↓ moves · enter switches it · esc goes back"
 	case m.kind == menuEntries:
-		return "enter on + adds · d removes the entry · ↑/↓ moves · esc done"
+		return "↑/↓ moves · delete removes the entry · enter adds one on + · esc goes back"
 	}
-	return "enter picks · ↑/↓ moves · esc cancels"
+	return "↑/↓ moves · enter picks · esc goes back"
 }

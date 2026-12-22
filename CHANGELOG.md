@@ -13,6 +13,24 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
   without blocking the prompt; `/jobs` lists status, `/jobs logs ID` reads its log, and `/jobs cancel ID`
   cancels its process group. Jobs are user-controlled, never added to the model conversation, and are
   cancelled when ykode exits.
+- **A saved conversation can be read without continuing it.** `/sessions` groups them by day and shows where
+  each one stopped; `tab` opens one whole, drawn as the session would draw it.
+- **`/jobs` opens a live screen**: what runs, for how long, how it ended and what it printed. `tab` follows a
+  log, `delete` stops a job, and the footer counts the ones still running.
+- **`ctrl+enter` sends an ask at once**, stopping the reply in flight; before it took `enter` twice.
+- **One long command can be expanded with a click.** A row that was cut now says so with `▸ ctrl+r`; the key
+  still expands or folds all of them, and now shows the rest of a failure too.
+- **Settings are found by typing**, and themes are drawn as the cursor passes over them.
+- **`/tools` reads what the model is told** about each tool, its arguments included.
+- **The prompt box shows what it is for.** Its colour and name follow what is happening — an ask, a command, a
+  question to answer, the model at work — and its lower edge names the keys that matter there. A light runs
+  along the edge while the model works; commands, pictures and held pastes are coloured as you type; and a long
+  prompt says its lines and about how many tokens it costs, pastes counted whole.
+- **The conversation is easier to scan.** An ask has the prompt box's fading frame, an answer a `◆` in its margin and
+  coloured headings and bullets, thinking its name above it, a tool call a rail coloured by how it went, and a
+  finished turn a rule across the session. A copy leaves all of that out.
+- **ykode has an icon**, in `assets/`, and an empty session opens with the same `yk` letters.
+- **An empty session opens on a start screen**: the model, its window, the project and what to try first.
 - **Global Markdown skills can be loaded on demand.** Skills live only in `$YKODE_HOME/skills`;
   `/skills` lists them, `/skill` or `/skill:` autocompletes their names, and `/skill:name [arguments]`
   loads one into the current prompt without changing the system prompt or adding project-local skill
@@ -39,6 +57,14 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
   local clipboard over ssh; the footer says which took it. A click or `esc` lets the marking go.
 
 ### Changed
+
+- **Every key does one thing on every screen.** Lists and settings now take every letter as typing: `j`, `k`,
+  `g` and `G` moved the cursor, so a search for `login` looked for `loin`. `delete` resets a setting, where `r`
+  and `backspace` did; page keys move by a page everywhere; `ctrl+c` quits an idle prompt on the second press;
+  `ctrl+enter` no longer starts a new line (`shift+enter` or `ctrl+j` does); and `ctrl+u` and `ctrl+d` edit a
+  prompt being written. `f1` lists the keys, on any keyboard layout. The other old keys still answer for one release.
+- **The screens use the terminal they have**: the details stand beside the list where there is room, in one
+  frame with the keys in its edge, a scroll bar and a highlighted row.
 
 - **A saved API key belongs to its server.** `/login` and the server screen keep a key per server, and one
   is never sent to another: a new address is tried without it, and the screen says so. A key saved by an earlier

@@ -82,26 +82,24 @@ func (r *report) view(width, height int) string {
 	for _, f := range r.facts {
 		nameW = max(nameW, len(f.name))
 	}
-	room := max(height-6, 3) // the box, the title, the note and the hint
+	room := max(height-6, 3) // the box, the blanks and the note
 
-	var body strings.Builder
-	body.WriteString(setupTitle.Render(r.title) + setupDim.Render("   what this run reads and what it costs") + "\n\n")
+	body := []string{""}
 	for i, f := range r.facts {
 		if i == room {
-			body.WriteString("  " + setupDim.Render("… the rest have no room on this screen") + "\n")
+			body = append(body, "  "+setupDim.Render("… the rest have no room on this screen"))
 			break
 		}
 		row := "  " + styleDim.Render(padTo(f.name, nameW)) + "  " + f.value
 		if f.gauge != "" {
 			row += "  " + f.gauge
 		}
-		body.WriteString(cutToWidth(row, inner) + "\n")
+		body = append(body, cutToWidth(row, inner))
 	}
 	if r.note != "" {
-		body.WriteString("\n" + styleWarn.Render(cutToWidth(r.note, inner)))
+		body = append(body, "", styleWarn.Render(cutToWidth(r.note, inner)))
 	}
-	body.WriteString("\n" + setupDim.Render("esc closes"))
-	return place(width, height, body.String())
+	return dialog(width, height, r.title, setupDim.Render("what this run reads and what it costs"), append(body, ""), "esc closes")
 }
 
 // bar is a share of something, in cells: what a percentage says, seen as how much room is left.
