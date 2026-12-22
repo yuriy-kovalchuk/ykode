@@ -2,8 +2,10 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -20,6 +22,7 @@ type Log struct {
 	path     string
 	root     string // the project, written as the first line so another project cannot resume it
 	messages int    // what this run saved, so leaving can say what is there to come back to
+	whole    bool   // the file is known to end on a whole line, so the next one starts on its own
 }
 
 // header is the first line of a conversation that knows its project.
@@ -31,6 +34,9 @@ type header struct {
 
 // format is this program's session format; lines that change how a line reads raise the number
 const format = 2
+
+// IDLayout is the timestamp layout shared by new runs and branches.
+const IDLayout = "20060102-150405.000"
 
 // record is a message as the log keeps it, with the thinking that came with it beside it.
 type record struct {
@@ -87,9 +93,24 @@ type change struct {
 	BytesPerToken float64 `json:"bytes_per_token,omitempty"` // how the server counted the last request
 }
 
+// logLine is any line of a log, decoded once: which part is set says which kind it is
+type logLine struct {
+	header
+	record
+	boundary
+	change
+}
+
+func (l logLine) isHeader() bool { return l.Root != "" || l.Format > 0 }
+
+func (l logLine) isChange() bool {
+	return l.Revised != nil || l.Removed != nil || l.BytesPerToken > 0
+}
+
 // Saved is a conversation as a log holds it, and what the run that wrote it had learned.
 type Saved struct {
 	Messages      []llm.Message
+	Root          string
 	BytesPerToken float64 // 0 when the run never heard a count from its server
 }
 
@@ -207,7 +228,7 @@ func (l *Log) write(lines ...[]byte) (err error) {
 	if err := os.MkdirAll(filepath.Dir(l.path), dirPerm); err != nil {
 		return fmt.Errorf("session: %w", err)
 	}
-	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, filePerm)
+	f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_RDWR, filePerm)
 	if err != nil {
 		return fmt.Errorf("session: %w", err)
 	}
@@ -216,6 +237,11 @@ func (l *Log) write(lines ...[]byte) (err error) {
 			err = fmt.Errorf("session: close %s: %w", l.path, cerr)
 		}
 	}()
+	if !l.whole {
+		if err := mendTail(f); err != nil {
+			return fmt.Errorf("session: mend %s: %w", l.path, err)
+		}
+	}
 	var out []byte
 	if info, statErr := f.Stat(); statErr == nil && info.Size() == 0 && l.root != "" {
 		head, _ := json.Marshal(header{Root: l.root, Format: format})
@@ -224,10 +250,33 @@ func (l *Log) write(lines ...[]byte) (err error) {
 	for _, line := range lines {
 		out = append(out, append(line, '\n')...)
 	}
-	if _, werr := f.Write(out); werr != nil {
+	_, werr := f.Write(out)
+	if l.whole = werr == nil; werr != nil {
 		return fmt.Errorf("session: %w", werr)
 	}
 	return nil
+}
+
+// mendTail makes a log end on a whole line: a run that died mid-write left half of one, which was never read
+func mendTail(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return err
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, info.Size()-1); err != nil || last[0] == '\n' {
+		return err
+	}
+	data, err := io.ReadAll(io.NewSectionReader(f, 0, info.Size()))
+	if err != nil {
+		return err
+	}
+	start := bytes.LastIndexByte(data, '\n') + 1
+	if json.Valid(data[start:]) {
+		_, err = f.Write([]byte{'\n'}) // only the newline was lost
+		return err
+	}
+	return f.Truncate(int64(start))
 }
 
 // Count is how many messages this run saved. A run that never answered has nothing to resume.
@@ -252,6 +301,21 @@ func LoadAll(path, root string) (Saved, error) {
 	return saved, err
 }
 
+// loadByID resolves an exact id from the directory listing before opening its path.
+func loadByID(dir, id string) (Saved, error) {
+	ids, err := List(dir)
+	if err != nil {
+		return Saved{}, err
+	}
+	for _, candidate := range ids {
+		if candidate != id {
+			continue
+		}
+		return LoadAll(filepath.Join(dir, id+".jsonl"), "")
+	}
+	return Saved{}, fmt.Errorf("session %q not found in %s", id, dir)
+}
+
 func load(path, root string, saved *Saved) ([]llm.Message, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -263,41 +327,38 @@ func load(path, root string, saved *Saved) ([]llm.Message, error) {
 		if line == "" {
 			continue
 		}
-		var h header
-		if i == 0 && json.Unmarshal([]byte(line), &h) == nil && h.Root != "" {
-			if root != "" && h.Root != root {
-				return nil, fmt.Errorf("session: %s belongs to %s; resume it with --root %s", filepath.Base(path), h.Root, h.Root)
-			}
-			if h.Format > format {
-				// a newer program wrote this: rebuilding it looks fine and is wrong, so refuse and say so
-				return nil, fmt.Errorf("session: %s was written by a newer ykode (format %d); this one reads %d", filepath.Base(path), h.Format, format)
-			}
-			continue
-		}
-		var b boundary
-		if json.Unmarshal([]byte(line), &b) == nil && b.Boundary != "" {
-			messages = messages[:0] // what came before the mark no longer counts
-			for _, r := range b.Kept {
-				messages = append(messages, r.message())
-			}
-			continue
-		}
-		var c change
-		if json.Unmarshal([]byte(line), &c) == nil && (c.Revised != nil || c.Removed != nil || c.BytesPerToken > 0) {
-			messages = c.apply(messages)
-			if c.BytesPerToken > 0 {
-				saved.BytesPerToken = c.BytesPerToken
-			}
-			continue
-		}
-		var r record
-		if err := json.Unmarshal([]byte(line), &r); err != nil {
+		var l logLine
+		if err := json.Unmarshal([]byte(line), &l); err != nil {
 			if i == len(lines)-1 {
 				break // the tail was cut short: keep what is whole
 			}
 			return nil, fmt.Errorf("session: %s line %d: %w", filepath.Base(path), i+1, err)
 		}
-		messages = append(messages, r.message())
+		switch {
+		case i == 0 && l.isHeader():
+			if root != "" && l.Root != "" && l.Root != root {
+				return nil, fmt.Errorf("session: %s belongs to %s; resume it with --root %s", filepath.Base(path), l.Root, l.Root)
+			}
+			if l.Format > format {
+				// a newer program wrote this: rebuilding it looks fine and is wrong, so refuse and say so
+				return nil, fmt.Errorf("session: %s was written by a newer ykode (format %d); this one reads %d", filepath.Base(path), l.Format, format)
+			}
+			saved.Root = l.Root
+		case l.Boundary != "":
+			messages = messages[:0] // what came before the mark no longer counts
+			for _, r := range l.Kept {
+				messages = append(messages, r.message())
+			}
+		case l.isChange():
+			messages = l.apply(messages)
+			if l.BytesPerToken > 0 {
+				saved.BytesPerToken = l.BytesPerToken
+			}
+		case l.Role == "":
+			return nil, fmt.Errorf("session: %s line %d is not a message: it has no role", filepath.Base(path), i+1)
+		default:
+			messages = append(messages, l.message())
+		}
 	}
 	return messages, nil
 }

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/theme"
 )
 
 // a call row says what the call touches and never holds the text it was asked to write
@@ -284,7 +286,11 @@ func TestAMessageSitsInsideTheMargins(t *testing.T) {
 	}
 	for _, i := range []int{1, 2, 3, 4} {
 		row := rows[log.rowStart[i]]
-		if !strings.HasPrefix(row, messageLead) {
+		lead := messageLead
+		if i == 1 {
+			lead = answerMark + " " // an answer's mark takes the margin, not a column of its text
+		}
+		if !strings.HasPrefix(stripCodes(row), lead) {
 			t.Errorf("the message does not start inside the margin: %q", stripCodes(row))
 		}
 		if got := lipgloss.Width(row); got > 80-messageRight {
@@ -342,5 +348,77 @@ func TestACardFramesItsRowsAtTheWidthAsked(t *testing.T) {
 	}
 	if tight := card("you", "a label far too long for this card", []string{"x"}, 12); lipgloss.Width(tight[0]) != 12 {
 		t.Errorf("a label that does not fit pushed the edge to %d columns: %q", lipgloss.Width(tight[0]), stripCodes(tight[0]))
+	}
+}
+
+// each kind of message opens in its own way, and none of its rows runs past the screen
+func TestEveryMessageOpensInItsOwnWay(t *testing.T) {
+	t.Cleanup(func() { usePalette(theme.For(true)) })
+	var log transcript
+	log.user("look at @shot.png", time.Now())
+	log.thinking("where is the width decided?")
+	log.answer("## Found it\n\n- one\n- two\n\n> quoted")
+	log.toolStart("read_file", `{"path":"a.go"}`)
+	log.toolEnd("read_file", `{"path":"a.go"}`, "read a.go: lines 1-40 of 40")
+	log.done(time.Now(), 42*time.Second)
+	for _, name := range []string{"ykode-dark", "ykode-light", "terminal"} {
+		p, ok := theme.Named(name)
+		if !ok {
+			t.Fatalf("no theme %q", name)
+		}
+		usePalette(p)
+		view := stripCodes(log.render(80))
+		for _, want := range []string{"╭─ you ─", "  ╭ thinking\n  │ where", "◆ Found it", "• one", "┊ quoted", "┃ ✓ read_file", "  ╰─ ✓ done in 42s"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("%s: no %q in\n%s", name, want, view)
+			}
+		}
+		for _, width := range []int{1, 3, 5, 8, 20, 30, 80} {
+			for _, row := range log.rows(width) {
+				if got := lipgloss.Width(row); width >= 20 && got > width && !strings.Contains(row, "┃") { // a call keeps a few words of its note
+					t.Errorf("%s, %d columns: a row of %d: %q", name, width, got, stripCodes(row))
+				}
+			}
+		}
+	}
+}
+
+// drawing the same answer again marks it once, and its other rows keep their margin
+func TestAnAnswerIsMarkedOnceHoweverOftenItIsDrawn(t *testing.T) {
+	var log transcript
+	for _, piece := range []string{"first\n\n", "second\n\n", "third"} {
+		log.answer(piece)
+		log.render(80)
+	}
+	if view := stripCodes(log.render(80)); view != "◆ first\n\n  second\n\n  third" {
+		t.Errorf("the answer is drawn as %q", view)
+	}
+}
+
+// text streaming in after a call is redrawn many times, and stays one blank row under it each time
+func TestTextStreamedAfterACallKeepsOneBlankRowAboveIt(t *testing.T) {
+	for name, say := range map[string]func(log *transcript, text string){
+		"thinking": (*transcript).thinking,
+		"answer":   (*transcript).answer,
+	} {
+		var streamed, whole transcript
+		for _, log := range []*transcript{&streamed, &whole} {
+			log.toolStart("read_file", `{"path":"a.go"}`)
+			log.toolEnd("read_file", `{"path":"a.go"}`, "read a.go: lines 1-40 of 40")
+		}
+		text := ""
+		for i := range 50 {
+			piece := fmt.Sprintf("word%d ", i)
+			text += piece
+			say(&streamed, piece)
+			streamed.rows(60)
+		}
+		streamed.draft(0, "read_file", `{"path":"b.go"`)
+		streamed.rows(60)
+		streamed.dropDrafts()
+		say(&whole, text)
+		if got, want := stripCodes(streamed.render(60)), stripCodes(whole.render(60)); got != want {
+			t.Errorf("%s: streamed, the session is drawn as\n%s\nand whole as\n%s", name, got, want)
+		}
 	}
 }

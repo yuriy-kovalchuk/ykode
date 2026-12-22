@@ -12,6 +12,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 TRIVY_IMAGE ?= aquasec/trivy:latest
 
 .PHONY: all build vet test check cover fmt run eval install uninstall release clean deps vuln audit install-hooks
+.PHONY: modverify race
 
 all: build check
 
@@ -23,6 +24,12 @@ vet:
 
 test:
 	$(GO) test ./... -count=1
+
+modverify:
+	$(GO) mod verify
+
+race:
+	$(GO) test -race ./... -count=1
 
 check: vet fmtcheck test lint
 

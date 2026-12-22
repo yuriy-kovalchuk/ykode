@@ -25,14 +25,16 @@ type keyGroup struct {
 
 // keyGroups is what ? shows, grouped by what a reader is doing: writing, editing, reading, steering
 var keyGroups = []keyGroup{
-	{"prompt", [][2]string{{"enter", "send"}, {"ctrl+j alt/ctrl+enter", "newline"},
-		{"tab", "complete a /command"}, {"ctrl+p ctrl+n", "earlier prompts"}}},
-	{"edit", [][2]string{{"ctrl+a ctrl+e", "line start, end"}, {"ctrl+k", "kill the line"},
-		{"ctrl+w", "kill a word"}, {"ctrl+v", "paste a picture"}}},
-	{"scroll", [][2]string{{"↑ ↓ pgup pgdn", "scroll"}, {"ctrl+u ctrl+d", "half a page"},
-		{"end", "back to the end"}, {"ctrl+r", "commands whole"}}},
-	{"session", [][2]string{{"esc", "stop the run"}, {"ctrl+c", "stop the run, or quit"},
-		{"ctrl+o", "fold the plan"}, {"ctrl+z", "suspend"}, {"ctrl+/", "this list"}}},
+	{"prompt", [][2]string{{"enter", "send"}, {"ctrl+enter", "send now"}, {"shift+enter / ctrl+j", "newline"},
+		{"tab", "complete"}, {"↑ ↓", "history"}}},
+	{"edit", [][2]string{{"ctrl+a ctrl+e", "start, end"},
+		{"ctrl+u ctrl+k", "cut to either"}, {"ctrl+w", "cut a word"}, {"ctrl+v", "paste a picture"}}},
+	{"scroll", [][2]string{{"pgup pgdn", "a page"}, {"ctrl+end", "jump to end"},
+		{"ctrl+r", "expand commands"}}},
+	{"mouse", [][2]string{{"wheel", "scroll"}, {"drag", "mark and copy"}, {"double click", "a word"},
+		{"triple click", "a row"}, {"click", "expand a command"}}},
+	{"session", [][2]string{{"esc", "stop the run"}, {"ctrl+c twice", "quit"},
+		{"ctrl+o", "fold the plan"}, {"ctrl+z", "suspend"}, {"f1", "this list"}}},
 }
 
 // keyLabels is the column the group names take, the longest name and a space
@@ -72,7 +74,7 @@ func (m *model) bottomArea() string {
 
 const (
 	waitingMark = "… " // an ask that has not reached the model yet
-	waitingLead = "waits for the next round-trip (enter sends now): "
+	waitingLead = "waits for the next round-trip (ctrl+enter sends now): "
 )
 
 // waitingRows keep what was typed into a running turn, where a transcript notice would scroll off
@@ -91,34 +93,9 @@ const (
 	askBar         = "▎ "
 )
 
-// promptLines is the input in its card, the mark on the first line; the edge marks the scroll
-func (m *model) promptLines() string {
-	mark := styleAccent.Render(promptMark)
-	if m.running {
-		mark = styleDim.Render(promptMark) // typing still works; it waits for the turn
-	}
-	lines := strings.Split(m.boxView(), "\n")
-	for i := range lines {
-		if i == 0 {
-			lines[i] = mark + lines[i]
-		} else {
-			lines[i] = strings.Repeat(" ", lipgloss.Width(promptMark)) + lines[i]
-		}
-	}
-	title := styleAccent.Render("ask")
-	if m.running {
-		title = styleWorking.Render("working")
-	}
-	label := ""
-	if mark := m.scrollMark(); mark != "" {
-		label = styleWarn.Render(mark)
-	}
-	return strings.Join(card(title, label, lines, m.width), "\n")
-}
-
 // boxLook is everything the typing box's drawing depends on, so an unchanged box is not drawn again
 type boxLook struct {
-	value                            string
+	value, placeholder               string
 	width, height, line, column, top int
 	focused                          bool
 	palette                          int
@@ -126,10 +103,11 @@ type boxLook struct {
 
 // boxView is the box as drawn: a streamed reply redraws the session thirty times a second, not the box
 func (m *model) boxView() string {
-	look := boxLook{value: m.input.Value(), width: m.input.Width(), height: m.input.Height(), line: m.input.Line(),
+	look := boxLook{value: m.input.Value(), placeholder: m.input.Placeholder, width: m.input.Width(), height: m.input.Height(), line: m.input.Line(),
 		column: m.input.Column(), top: m.input.ScrollYOffset(), focused: m.input.Focused(), palette: paletteGen}
 	if look != m.boxLook || m.boxDrawn == "" {
-		m.boxLook, m.boxDrawn = look, m.input.View()
+		m.boxLook = look
+		m.boxDrawn = inkTokens(m.input.View(), look.top == 0 && strings.HasPrefix(look.value, "/"))
 	}
 	return m.boxDrawn
 }

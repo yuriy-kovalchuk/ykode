@@ -15,8 +15,8 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 	if strings.Contains(stripCodes(m.render()), "ctrl+o fold") {
 		t.Error("the keys are listed before anyone asked")
 	}
-	if !strings.Contains(stripCodes(m.render()), "? keys") {
-		t.Error("nothing says ? shows the keys")
+	if !strings.Contains(stripCodes(m.render()), "f1 keys") {
+		t.Error("nothing says f1 shows the keys")
 	}
 	m.Update(typedKeys("?"))
 	view := stripCodes(m.render())
@@ -157,7 +157,7 @@ func TestTheKeysListNamesTheChordsInTheUse(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m.showKeys = true
 	list := stripCodes(m.keysHelp())
-	for _, chord := range []string{"ctrl+u", "ctrl+d", "pgup", "ctrl+/", "ctrl+j", "tab", "ctrl+o"} {
+	for _, chord := range []string{"ctrl+u", "ctrl+enter", "pgup", "f1", "ctrl+j", "tab", "ctrl+o"} {
 		if !strings.Contains(list, chord) {
 			t.Errorf("%s is answered but not listed: %s", chord, list)
 		}
@@ -192,9 +192,10 @@ func TestAWaitingAskKeepsItsRowAboveThePrompt(t *testing.T) {
 // the keys come in groups, named in a column on a wide screen and above their keys on a narrow one
 func TestTheKeysListIsGroupedByWhatTheKeysAreFor(t *testing.T) {
 	m := newTestModel()
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.Update(tea.WindowSizeMsg{Width: 130, Height: 30})
 	rows := strings.Split(stripCodes(m.keysHelp()), "\n")
-	want := []string{"prompt   enter send", "edit     ctrl+a", "scroll   ↑ ↓", "session  esc stop the run"}
+	want := []string{"prompt   enter send", "edit     ctrl+a", "scroll   pgup pgdn", "mouse    wheel scroll",
+		"session  esc stop the run"}
 	if len(rows) != len(want) {
 		t.Fatalf("a wide screen lists the keys in %d rows, want one per group:\n%s", len(rows), strings.Join(rows, "\n"))
 	}
@@ -214,20 +215,20 @@ func TestAGroupThatWrapsIsSplitEvenly(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	rows := strings.Split(stripCodes(m.keysHelp()), "\n")
-	if rows[0] != "prompt   enter send · ctrl+j alt/ctrl+enter newline" ||
-		strings.TrimSpace(rows[1]) != "tab complete a /command · ctrl+p ctrl+n earlier prompts" {
-		t.Errorf("the prompt keys are not split two and two:\n%s", strings.Join(rows, "\n"))
+	if rows[0] != "prompt   enter send · ctrl+enter send now · shift+enter / ctrl+j newline" ||
+		strings.TrimSpace(rows[1]) != "tab complete · ↑ ↓ history" {
+		t.Errorf("the prompt keys are not split evenly:\n%s", strings.Join(rows, "\n"))
 	}
 }
 
-// the list names every newline key, ctrl+enter among them, on the row that says what they do
-func TestTheKeysListNamesCtrlEnterForANewLine(t *testing.T) {
+// ctrl+enter sends now, and the newline keys beside it are the ones that still start a line
+func TestTheKeysListTellsSendingNowFromANewLine(t *testing.T) {
 	m := newTestModel()
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	m.Update(tea.KeyPressMsg{Code: '/', Mod: tea.ModCtrl})
 	shown := stripCodes(m.render())
-	if !strings.Contains(shown, "ctrl+j alt/ctrl+enter newline") {
-		t.Errorf("the keys list does not offer ctrl+enter for a new line:\n%s", shown)
+	if !strings.Contains(shown, "ctrl+enter send now · shift+enter / ctrl+j newline") {
+		t.Errorf("the keys list does not tell the two apart:\n%s", shown)
 	}
 }
 
@@ -259,5 +260,25 @@ func TestTheBoxIsDrawnAgainWhenWhatItShowsChanges(t *testing.T) {
 	m.render()
 	if m.boxDrawn == before {
 		t.Error("the box kept its last drawing after its cursor moved")
+	}
+}
+
+// the keys list opens on any keyboard, half-typed prompt or not: where / is shift+7, ctrl+/ is ctrl+shift+7
+func TestTheKeysListOpensOnEveryLayout(t *testing.T) {
+	for name, key := range map[string]tea.KeyPressMsg{
+		"f1":              {Code: tea.KeyF1},
+		"ctrl+/":          {Code: '/', Mod: tea.ModCtrl},
+		"an old terminal": {Code: '_', Mod: tea.ModCtrl},
+		"italian, german": {Code: '7', Mod: tea.ModCtrl | tea.ModShift},
+		"xterm's report":  {Code: '/', Mod: tea.ModCtrl | tea.ModShift},
+	} {
+		m := newTestModel()
+		m.input.SetValue("half a prompt")
+		if m.Update(key); !m.showKeys || m.input.Value() != "half a prompt" {
+			t.Errorf("%s: list open %v, box %q", name, m.showKeys, m.input.Value())
+		}
+		if m.Update(key); m.showKeys {
+			t.Errorf("%s: a second press left the list open", name)
+		}
 	}
 }

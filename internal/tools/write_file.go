@@ -3,7 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 )
@@ -65,6 +67,9 @@ func (t *WriteFile) Run(ctx context.Context, args json.RawMessage) (string, erro
 		}
 	}
 	before, err := h.root.ReadFile(h.name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", toolError(t.Name(), in.Path, err)
+	}
 	existed := err == nil
 	if err := h.root.WriteFile(h.name, []byte(in.Content), 0o644); err != nil {
 		return "", toolError(t.Name(), in.Path, err)

@@ -194,3 +194,24 @@ func TestAResumeAfterTheTreeChangedKeepsEverythingBeforeTheNewAsk(t *testing.T) 
 		t.Errorf("the new ask does not say the tree changed: %s", last)
 	}
 }
+
+func TestARepositoryWithNoCommitYetIsStillOne(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q", "-b", "trunk").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v %s", err, out)
+	}
+	if state, branch := gitState(dir); branch != "trunk" || state != "branch trunk, clean" {
+		t.Errorf("gitState = %q, %q", state, branch)
+	}
+}
+
+// a status that failed knows nothing of the tree, and "clean" is what a model acts on
+func TestAFailedStatusIsNotAClean(t *testing.T) {
+	dir := gitRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, ".git", "index"), []byte("not an index"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := gitState(dir); !strings.Contains(state, "changes unknown") {
+		t.Errorf("gitState = %q, want the changes unknown", state)
+	}
+}

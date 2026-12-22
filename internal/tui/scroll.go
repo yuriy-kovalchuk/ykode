@@ -14,6 +14,15 @@ func (m *model) wheel(msg tea.MouseMsg) {
 	if !ok {
 		return
 	}
+	if reader, open := m.picker.(interface{ wheel(rows int) bool }); open {
+		by := wheelStep
+		if notch.Button == tea.MouseWheelUp {
+			by = -wheelStep
+		}
+		if reader.wheel(by) {
+			return // an entry being read is what the eye is on
+		}
+	}
 	switch notch.Button {
 	case tea.MouseWheelUp:
 		m.view.scroll(-wheelStep)
@@ -39,5 +48,5 @@ func (m *model) scrollMark() string {
 	if m.unseen {
 		mark += " · new output below"
 	}
-	return mark + " · end returns"
+	return mark + " · ctrl+end returns"
 }

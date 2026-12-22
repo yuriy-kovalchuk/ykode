@@ -1,74 +1,50 @@
+<p align="center">
+  <img src="assets/icon.svg" alt="ykode icon" width="96">
+</p>
+
 # ykode
 
-ykode is a learning project: a terminal coding agent written in Go, built to understand how coding
-agents work by building one from the ground up. It is experimental. Settings keys and the
-saved-conversation format may still change between 0.x releases, and the input box, the
-scrolling and the code colouring are where rough edges still show.
+A terminal coding agent for models you run yourself. It connects to any server that speaks the OpenAI
+chat completions API with streaming and tool calls, and to nothing else: no account, no telemetry.
 
-## What it is
-
-An agent for **local** inference engines: llama.cpp's `llama-server` and strata so far. It speaks
-`/v1/chat/completions` with tool calls over SSE, and nothing else. There is no cloud integration, no
-provider SDK, no account and no telemetry. The only address it connects to is the one you configure.
-
-The loop is simple. The model answers, asks for tools, the tools run, and the loop goes again until
-the model answers in plain text. Its thinking is shown apart from its answer.
-
-## Why Go
-
-The point of the project is to see how far plain Go gets you. That shape of agent usually ships with a
-Node runtime, a package manager, a bundler and a dependency tree, all to move bytes between a socket
-and a terminal. ykode is one static binary:
-
-- HTTP, JSON and SSE come from the standard library;
-- the screen is Bubble Tea, Bubbles and Lip Gloss, code colouring is chroma, markdown is goldmark,
-  settings are yaml.v3, and diffs and picture scaling use two small libraries;
-- `make build` is the whole build, with CGO off, and the result runs with nothing installed beside it.
-
-Most of what is worth learning lives in the parts a local model makes hard: fitting a conversation into
-a small context window, keeping every request byte-stable so the server's prompt cache keeps hitting,
-folding old turns into a summary, and coping with models that write tool calls as text or stop after
-thinking.
+The model reads and edits files in one project, runs commands, and keeps going until it answers.
+ykode is a single Go binary. It is experimental: settings and the session format may change between
+0.x releases.
 
 ## Quick start
 
-You need a unix system, Go 1.27 or newer, and a server that takes tool calls (`llama-server --jinja`,
-plus `--mmproj` for pictures).
+You need Linux or macOS, Go 1.27 or newer, and a running server.
 
 ```sh
 git clone https://github.com/yuriy-kovalchuk/ykode && cd ykode
-make install                     # bin/ykode into ~/.local/bin
-llama-server --jinja --host 127.0.0.1 --port 8080 -m model.gguf &
-ykode                            # asks for the server on a first run
-ykode -p "what does main.go do?" # one task on stdout, no screen
-ykode --continue last            # pick the last conversation up again
+make install    # puts ykode in ~/.local/bin
+ykode           # asks for the server on the first run
 ```
 
-The default server is `http://127.0.0.1:8080/v1`. The context window is read from the server; 16k
-tokens is the practical floor for a coding session, and 32k or more is comfortable. `/settings`
-changes everything else, `/help` lists the commands and `?` lists the keys.
+The default address is `http://127.0.0.1:8080/v1`. A context window of 16k tokens is the practical
+minimum; 32k or more is comfortable.
+
+```sh
+ykode -p "what does main.go do?"   # answer one task and exit
+ykode --continue last              # resume the last conversation
+```
+
+Inside ykode, `/help` lists the commands, `f1` the keys, and `/settings` changes everything else.
+
+## Safety
+
+Nothing asks before a tool runs. File tools stay inside the project, but commands run with your
+permissions and can reach your files and the network. To confine them, run ykode in a container.
 
 ## Documentation
 
-| document | what is in it |
-|---|---|
-| [Installing](docs/install.md) | building from source, release binaries and checking their signatures, the server's flags |
-| [Settings](docs/settings.md) | where settings come from, every setting, the flags, the server's cache across runs, themes |
-| [Tools](docs/tools.md) | the six tools, how files and commands are confined, pictures |
-| [Commands and keys](docs/usage.md) | how a turn runs, every slash command and every key |
-| [Developing](docs/development.md) | make targets, evals, releasing |
-| [Changelog](CHANGELOG.md) | what changed, release by release |
-
-## Deliberately not here
-
-- **No cloud provider and no auth token.** No request carries an `Authorization` header, and no key is
-  read from a flag, a variable or a file.
-- **No plugins and no MCP.** The callable tools are the six in [Tools](docs/tools.md).
-- **No OS sandbox.** The file tools stay inside `--root`, but `exec_command` reaches whatever your
-  permissions reach, including the network, so the confinement is not a security boundary. To fence
-  commands in, run ykode inside a container with only the project mounted.
-- **No Windows port.** A command runs in its own process group so that cancelling it takes its
-  children too, which relies on `setpgid` and `kill(-pid)`.
+- [Installing](docs/install.md)
+- [Using ykode](docs/usage.md): commands, keys, sessions, scripts
+- [Settings](docs/settings.md)
+- [Tools](docs/tools.md)
+- [Skills](docs/skills.md)
+- [Developing](docs/development.md) and [how it works](ARCHITECTURE.md)
+- [Changelog](CHANGELOG.md)
 
 ## Licence
 

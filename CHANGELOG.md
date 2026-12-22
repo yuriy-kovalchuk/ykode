@@ -7,6 +7,133 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+### Added
+
+- **Background jobs can be managed with `/jobs`.** `/jobs start COMMAND` runs a long shell command
+  without blocking the prompt; `/jobs` lists status, `/jobs logs ID` reads its log, and `/jobs cancel ID`
+  cancels its process group. Jobs are user-controlled, never added to the model conversation, and are
+  cancelled when ykode exits.
+- **A saved conversation can be read without continuing it.** `/sessions` groups them by day and shows where
+  each one stopped; `tab` opens one whole, drawn as the session would draw it.
+- **`/jobs` opens a live screen**: what runs, for how long, how it ended and what it printed. `tab` follows a
+  log, `delete` stops a job, and the footer counts the ones still running.
+- **`ctrl+enter` sends an ask at once**, stopping the reply in flight; before it took `enter` twice.
+- **One long command can be expanded with a click.** A row that was cut now says so with `▸ ctrl+r`; the key
+  still expands or folds all of them, and now shows the rest of a failure too.
+- **Settings are found by typing**, and themes are drawn as the cursor passes over them.
+- **`/tools` reads what the model is told** about each tool, its arguments included.
+- **The prompt box shows what it is for.** Its colour and name follow what is happening — an ask, a command, a
+  question to answer, the model at work — and its lower edge names the keys that matter there. A light runs
+  along the edge while the model works; commands, pictures and held pastes are coloured as you type; and a long
+  prompt says its lines and about how many tokens it costs, pastes counted whole.
+- **The conversation is easier to scan.** An ask has the prompt box's fading frame, an answer a `◆` in its margin and
+  coloured headings and bullets, thinking its name above it, a tool call a rail coloured by how it went, and a
+  finished turn a rule across the session. A copy leaves all of that out.
+- **ykode has an icon**, in `assets/`, and an empty session opens with the same `yk` letters.
+- **An empty session opens on a start screen**: the model, its window, the project and what to try first.
+- **Global Markdown skills can be loaded on demand.** Skills live only in `$YKODE_HOME/skills`;
+  `/skills` lists them, `/skill` or `/skill:` autocompletes their names, and `/skill:name [arguments]`
+  loads one into the current prompt without changing the system prompt or adding project-local skill
+  storage.
+- **LiteLLM API keys can be entered in the UI.** `/login` and the optional field on the server setup
+  screen use a masked prompt and save explicitly entered keys in the user-level `$YKODE_HOME/auth.json`
+  with `0600` permissions, never in the project's `.ykode` folder. A stored key takes precedence over
+  the `$LOCAL_LLM_API_KEY` environment fallback.
+- **Saved conversations can be searched, branched and exported.** `ykode sessions search` finds text
+  across saved conversations; `branch` copies an exclusive message prefix into a new resumable session
+  without changing its source or project root; `export` writes one conversation or all non-empty
+  conversations as JSON, to stdout or a `0600` output file.
+- **One-shot tasks accept stdin and files, with structured JSON output.** `-p -` reads a task from
+  stdin, `--input FILE` reads it from a file, and `--json` writes one result object to stdout while
+  diagnostics stay on stderr.
+- **`ctrl+end` jumps to the live end while reading older chat.** It works during a run and with text
+  in the prompt, and subsequent output follows the reader again. At the live end it keeps the input's
+  usual `ctrl+end` editing behavior.
+- **Text in the transcript can be marked with the mouse and is copied on release.** Drag to mark, double
+  click for a word (a path or URL whole), triple click for the row; holding the drag above or below the
+  transcript scrolls it. The marking is drawn reversed in every theme, and the copy leaves out the
+  prompt's card, the gutters and the session's margin while a code block keeps its tabs. It goes to the
+  system clipboard (`wl-copy`, `xclip`, `pbcopy`) and through the terminal by OSC 52, which reaches the
+  local clipboard over ssh; the footer says which took it. A click or `esc` lets the marking go.
+
+### Changed
+
+- **Every key does one thing on every screen.** Lists and settings now take every letter as typing: `j`, `k`,
+  `g` and `G` moved the cursor, so a search for `login` looked for `loin`. `delete` resets a setting, where `r`
+  and `backspace` did; page keys move by a page everywhere; `ctrl+c` quits an idle prompt on the second press;
+  `ctrl+enter` no longer starts a new line (`shift+enter` or `ctrl+j` does); and `ctrl+u` and `ctrl+d` edit a
+  prompt being written. `f1` lists the keys, on any keyboard layout. The other old keys still answer for one release.
+- **The screens use the terminal they have**: the details stand beside the list where there is room, in one
+  frame with the keys in its edge, a scroll bar and a highlighted row.
+
+- **A saved API key belongs to its server.** `/login` and the server screen keep a key per server, and one
+  is never sent to another: a new address is tried without it, and the screen says so. A key saved by an earlier
+  version still goes to any server until you switch servers, which ties it to the one you were using.
+- **A call that repeats the same lines without end is stopped**, and so is a run that makes the same call with
+  the same result 20 times in a row.
+- **ykode says when a server lost its cache**: once per run, when most of a prompt that only grew was read again.
+- **`/sessions` opens at once** and fills in when the conversations are read, and resizing a session full of
+  edits redraws about three times faster.
+
+- **JSON one-shot startup banners and diagnostics use stderr.** Structured output remains the only
+  task object on stdout, so piping or redirecting a JSON run no longer captures banners; plain
+  one-shot output keeps its existing behavior.
+- **The arrow keys no longer scroll the transcript, and scrolling no longer depends on the box.** The arrows
+  belonged to the transcript only while the prompt held one line, so a multi-line ask took the scroll keys
+  away — and at the box's first or last line they did nothing at all. Now the arrows are always the caret's:
+  past the box's top row `up` takes the caret to the ask's start and then walks the earlier prompts, `down`
+  mirrors it, and the transcript scrolls on `pgup`/`pgdown`, `ctrl+u`/`ctrl+d`, the wheel and `end`
+  whatever the box holds.
+- **The mouse wheel scrolls the session again, and never the prompt box.** The screen did not report the
+  pointer, so a terminal turned the wheel into arrow keys — which the box then ate, scrolling the prompt
+  instead of the conversation. The screen now takes pointer reporting while it runs, so the wheel arrives
+  as its own event and scrolls the transcript.
+
+### Fixed
+
+- **A tool call written as text keeps its backticks.** `` `go build` `` inside such a call was cut out before
+  the call ran, so files and commands lost words; only a call that is itself quoted is an example now.
+- **A conversation whose last line was cut short can be continued more than once.** The next line was glued
+  to the broken one, and the following resume refused the file. `sessions search` and an export of everything
+  now pass over a damaged conversation and name it on stderr instead of failing.
+- **Tool-call arguments go to the server as a string**, as the API defines them; servers such as vLLM refused
+  the object ykode sent once a conversation held a call.
+- **`-p` and `--json` runs that end without an answer exit with an error**: cancelled, stopped for repeating
+  itself, or no text. They exited 0.
+- **`--continue last` picks the newest conversation this project can go on with**, passing over empty ones
+  (`/reset` leaves one), other projects' and ones it cannot read. A log from a newer ykode is refused even
+  when it names no project, and so is a line that is not a message.
+- **Runs started at the same moment get their own conversation.** Two could share an id and mix their logs.
+- **An ask typed mid-run no longer takes the original ask's protection** when the conversation is folded or cut.
+- **A fold sends the pictures too**, so the summary sees them and the server's cache still matches.
+- **`read_file` says when it cut a long line**, and stops suggesting a larger limit at the maximum.
+- **The git state no longer reads "clean" when `git status` failed**, and a repository with no commit is one.
+- **`exec_command` says a leftover background process is still running**; it said it was killed.
+- **A server that answers with plain JSON instead of a stream is asked once**, not twice.
+- **`tab` on a full skill name adds the space for its arguments**, and a linked `SKILL.md` is skipped with a
+  warning instead of hiding every skill below it.
+- **`finish_reason` in `--json` is the last turn's own**, not one left from an earlier turn.
+- **`make eval` uses the stored API key**, and refuses flags it would ignore, such as `--json` and `-p`.
+- **An export replaces a link at its destination** instead of writing through it, and a task read from a file
+  or stdin is limited to 16 MB.
+
+- **The context maximum now comes from `max_input_tokens`.** Routers can list several models and annotate
+  only the loaded one; ignoring that field left startup and `--continue` showing just the current count.
+  The footer now shows `ctx used/max` when the server supplies the input window.
+- **`write_file` preserves a file whose old contents cannot be read.** Only a missing file is treated
+  as new; any other read error stops the write instead of replacing the original.
+- **String-wrapped tool arguments run after normalization.** Servers that nest a JSON object in a
+  string now reach the tool as an object, while malformed arguments still produce the parse error.
+- **Pictures are capped before decoding and measured as they travel.** Headers over 16 megapixels are
+  refused, and PNG/JPEG selection compares the base64 payloads actually sent against the 4 MiB cap.
+- **Cancelling the TUI run context stops the screen.** Bubble Tea now receives that context, so its
+  normal terminal cleanup runs on cancellation.
+- **Tab-indented code is indented on the screen.** The screen drops a tab character, so a Go or Makefile
+  block in an answer was drawn flush left; a tab is now drawn with four columns of room and still copies
+  back as a tab.
+- **`up` on the second row of a wrapped prompt moves the caret up a row** instead of leaving the prompt for
+  an earlier one.
+
 ## [0.1.4] - 2026-12-13
 
 ### Fixed

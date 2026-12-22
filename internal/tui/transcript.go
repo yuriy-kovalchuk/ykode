@@ -29,7 +29,8 @@ type entry struct {
 	call   call   // what a finished call leaves on the screen: see call.go
 	asked  bool   // a call that has started and has not answered yet
 	failed bool
-	callID int // a draft: which call of the reply it is
+	turned bool // a click showed this call the other way from how ctrl+r has them all
+	callID int  // a draft: which call of the reply it is
 	at     time.Time
 	took   time.Duration
 
@@ -91,9 +92,9 @@ func (t *transcript) notice(text string) {
 func (t *transcript) showWhole(whole bool) {
 	t.whole = whole
 	for i := range t.entries {
-		if t.entries[i].call.full != "" {
+		t.entries[i].turned = false // the key speaks for every call, one a click had turned included
+		if t.entries[i].who == whoTool {
 			t.mark(i)
-			return
 		}
 	}
 }

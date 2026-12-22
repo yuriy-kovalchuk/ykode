@@ -158,7 +158,7 @@ func newerSpeeds(before, next agent.Stats) agent.Stats {
 	return before
 }
 
-// Run draws the session until quit or ctx: the screen never takes the pointer, keys scroll
+// Run draws the session until quit or ctx: the wheel scrolls the session, the keys the prompt
 func Run(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config) error {
 	return run(ctx, a, hub, cfg, os.Stdout, true)
 }
@@ -184,7 +184,7 @@ func run(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config, termi
 	_, _ = io.WriteString(terminal, titleSequence(a.Root())) // the tab says which project this is, before the first frame
 	m := newModel(ctx, a, hub, cfg)
 	m.altScreen = altScreen
-	program := tea.NewProgram(m, opts...)
+	program := tea.NewProgram(m, append(opts, tea.WithContext(ctx))...)
 	// everything a run reports reaches the screen through the hub, set before the program starts
 	hub.wire(program.Send)
 	defer hub.close()

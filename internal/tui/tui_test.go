@@ -142,8 +142,9 @@ func TestTheHubHandsTheScreenWhatARunReported(t *testing.T) {
 
 // stubAnswers answers each request with its own text, the way a server would.
 
-// the screen must never leave a pointer mode on, so it clears them before drawing and on exit
-func TestARunLeavesTheTerminalWithNoPointerTracking(t *testing.T) {
+// the wheel must arrive as its own event, so pointer reporting is taken while the screen runs and
+// every mode is off before drawing and on the way out
+func TestARunTakesTheWheelAndLeavesThePointerOff(t *testing.T) {
 	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one"}})
 	defer server.Close()
 
@@ -174,10 +175,15 @@ func TestARunLeavesTheTerminalWithNoPointerTracking(t *testing.T) {
 	}
 
 	raw := screen.String()
-	for _, on := range []string{"?1000h", "?1002h", "?1003h", "?1006h", "?1015h", "?1005h"} {
-		if strings.Contains(raw, on) {
-			t.Errorf("the run switched pointer reporting on with %s", on)
+	// without these the terminal turns the wheel into arrow keys, which belong to the prompt box
+	for _, on := range []string{"?1002h", "?1006h"} {
+		if !strings.Contains(raw, on) {
+			t.Errorf("the run did not report the wheel (%s is missing), so it arrives as arrow keys", on)
 		}
+	}
+	// cell motion, not all motion: a terminal that reports every move would flood the program
+	if strings.Contains(raw, "?1003h") {
+		t.Error("the run asked for every mouse move, not only the wheel and the buttons")
 	}
 	for _, off := range []string{"?9l", "?1000l", "?1002l", "?1003l", "?1006l", "?1015l", "?1005l", "[>4m", "[<1u"} {
 		if strings.Count(raw, off) < 2 {
@@ -232,6 +238,37 @@ func TestPointerBytesSentToTheProgramReachNothing(t *testing.T) {
 	}
 }
 
+func TestARunStopsWhenItsContextIsCancelled(t *testing.T) {
+	hub := NewHub()
+	a := agent.New(nil, nil, "m", agent.Options{}, hub)
+	ctx, cancel := context.WithCancel(context.Background())
+	in, keys, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	defer keys.Close()
+	screen := &lockedBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, a, hub, config.Config{}, screen, false,
+			tea.WithInput(in), tea.WithOutput(screen), tea.WithWindowSize(80, 24))
+	}()
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		keys.Close()
+		in.Close()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
+		t.Fatal("cancelling the run context did not stop the screen")
+	}
+}
+
 func TestTwoPromptsInARowBothRun(t *testing.T) {
 	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one", "answer two"}})
 	defer server.Close()
@@ -271,7 +308,7 @@ func TestTwoPromptsInARowBothRun(t *testing.T) {
 
 // the newline chords as the terminal sends them start a new line, and a plain return still sends
 func TestTheNewlineChordsArriveAsTheTerminalSendsThem(t *testing.T) {
-	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one", "answer two", "answer three"}})
+	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one", "answer two"}})
 	defer server.Close()
 	hub := NewHub()
 	a := agent.New(llm.NewClient(server.URL+"/v1"), tools.NewRegistry(), "test-model",
@@ -289,9 +326,8 @@ func TestTheNewlineChordsArriveAsTheTerminalSendsThem(t *testing.T) {
 	}()
 
 	chords := []struct{ name, bytes, answer string }{
-		{"kitty ctrl+enter", "\x1b[13;5u", "answer one"},
-		{"kitty shift+enter", "\x1b[13;2u", "answer two"},
-		{"xterm ctrl+enter", "\x1b[27;5;13~", "answer three"},
+		{"kitty shift+enter", "\x1b[13;2u", "answer one"},
+		{"ctrl+j", "\n", "answer two"},
 	}
 	for _, c := range chords {
 		writeKeys(t, keys, "top"+c.bytes+"bottom\r")
@@ -417,6 +453,23 @@ func TestAnAskTypedMidRunReachesTheModelInThatRun(t *testing.T) {
 
 // enter on an empty box sends what waits at once: the reply in flight stops rather than finishing first
 func TestEnterOnAnEmptyBoxSendsAWaitingAskNow(t *testing.T) {
+	sendsNow(t, func(keys *os.File, screen *lockedBuffer) {
+		writeKeys(t, keys, "and the tests too\r")
+		waitFor(t, screen, "enter sends now")
+		writeKeys(t, keys, "\r") // the first reply is still held: only sending now gets past it
+	})
+}
+
+// ctrl+enter does both in one press, as either kind of terminal reports it
+func TestCtrlEnterSendsAnAskNow(t *testing.T) {
+	for _, chord := range []string{"\x1b[13;5u", "\x1b[27;5;13~"} {
+		sendsNow(t, func(keys *os.File, _ *lockedBuffer) { writeKeys(t, keys, "and the tests too"+chord) })
+	}
+}
+
+// sendsNow holds a first reply open and checks that what typed does gets an ask past it
+func sendsNow(t *testing.T, typed func(keys *os.File, screen *lockedBuffer)) {
+	t.Helper()
 	stub := &stubPaused{release: make(chan struct{})}
 	server := httptest.NewServer(stub)
 	defer server.Close()
@@ -442,9 +495,7 @@ func TestEnterOnAnEmptyBoxSendsAWaitingAskNow(t *testing.T) {
 	for stub.asked() == 0 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	writeKeys(t, keys, "and the tests too\r")
-	waitFor(t, screen, "enter sends now")
-	writeKeys(t, keys, "\r") // the first reply is still held: only sending now gets past it
+	typed(keys, screen)
 	waitFor(t, screen, "answered while you waited")
 	if !strings.Contains(stripCodes(screen.String()), "stopped the reply to send what you typed now") || !stub.carries("and the tests too") {
 		t.Errorf("the waiting ask was not sent at once:\n%s", stripCodes(screen.String()))

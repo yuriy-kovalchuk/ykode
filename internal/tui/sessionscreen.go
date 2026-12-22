@@ -17,39 +17,70 @@ type sessionsScreen struct {
 	root          string // which project's conversations this run may take over
 	current       string // the conversation this run is in, so the marks do not lie after a switch
 	now           time.Time
+	waiting       bool                  // the saved conversations are still being read
 	take          func(id string) error // what the run does with a chosen conversation: continue it
+	dir           string
+	preview       preview // the conversation under the cursor, read from its file
 }
 
 // sessionLimit is how many conversations the list reads, newest first; --continue takes an id
 const sessionLimit = 100
 
-// openSessions shows the saved conversations, reading the list once as the screen opens
-func (m *model) openSessions() {
-	list, err := session.Describe(m.cfg.SessionDir, sessionLimit)
-	if err != nil {
-		m.log.notice("sessions: " + err.Error())
-		return
-	}
-	if len(list) == 0 {
-		m.log.notice("nothing saved yet for this project: a conversation starts being saved at its first message")
-		return
-	}
-	s := &sessionsScreen{
-		chooser: newChooser("sessions", fmt.Sprintf("conversations in %s", shortenHome(m.cfg.SessionDir)),
-			"enter continues it here · type to narrow · ↑/↓ moves · esc closes"),
-		conversations: list,
-		root:          m.cfg.Root,
-		current:       m.cfg.Session,
-		now:           time.Now(),
-		take:          m.continueWith,
-	}
-	s.load(s.sessionRows())
-	m.picker = s
+// sessionsFoundMsg is the saved conversations, read beside the screen: a hundred long ones take a second
+type sessionsFoundMsg struct {
+	list []session.Conversation
+	err  error
 }
 
-// keys is the list's, with this screen's choice in it.
+// openSessions puts an empty list on the screen and returns what reads the saved conversations
+func (m *model) openSessions() tea.Cmd {
+	s := &sessionsScreen{
+		chooser: newChooser("sessions", fmt.Sprintf("conversations in %s", shortenHome(m.cfg.SessionDir)),
+			"type to narrow · ↑/↓ moves · tab reads it · enter continues it here · esc closes"),
+		root:    m.cfg.Root,
+		current: m.cfg.Session,
+		waiting: true,
+		take:    m.continueWith,
+		dir:     m.cfg.SessionDir,
+	}
+	s.readHint = "↑/↓ scrolls · ←/→ another one · enter continues it here · esc goes back"
+	s.read, s.roomy = s.whole, true
+	m.picker = s
+	dir := m.cfg.SessionDir
+	return func() tea.Msg {
+		list, err := session.Describe(dir, sessionLimit)
+		return sessionsFoundMsg{list: list, err: err}
+	}
+}
+
+// sessionsFound fills the list where it stands, or closes it with the reason there is none
+func (m *model) sessionsFound(msg sessionsFoundMsg) tea.Cmd {
+	s, open := m.picker.(*sessionsScreen)
+	if !open {
+		return nil // esc closed it before the reading ended
+	}
+	if msg.err != nil || len(msg.list) == 0 {
+		m.picker = nil
+		if msg.err != nil {
+			m.log.notice("sessions: " + msg.err.Error())
+			return nil
+		}
+		m.log.notice("nothing saved yet for this project: a conversation starts being saved at its first message")
+		return nil
+	}
+	s.conversations, s.now, s.waiting = msg.list, time.Now(), false
+	s.load(s.sessionRows())
+	return s.peek(0)
+}
+
+// keys is the list's, with this screen's choice in it; a cursor that moved has its conversation read
 func (s *sessionsScreen) keys(msg tea.Msg) (tea.Cmd, overlayNext, bool) {
-	return s.chooser.keys(msg, s.pick)
+	before := s.shown()
+	cmd, next, taken := s.chooser.keys(msg, s.pick)
+	if next == stayOpen && s.shown() != before {
+		cmd = tea.Batch(cmd, s.peek(previewWait))
+	}
+	return cmd, next, taken
 }
 
 // view is the list with the chosen conversation's details below it.
@@ -67,7 +98,9 @@ func (s *sessionsScreen) sessionRows() []listRow {
 			lead: relTime(s.now.Sub(c.Used)),
 			text: c.First,
 			hay:  c.Root + " " + c.First,
-			cells: []listCell{{text: padTo(fmt.Sprintf("%d msgs", c.Messages), 9)},
+
+			group: dayGroup(s.now, c.Used),
+			cells: []listCell{{text: padTo(fmt.Sprintf("%d msgs", c.Messages), 9), alone: true},
 				{text: padTo(trimProject(c.Root), 12), wide: true}},
 		}
 	}
@@ -85,31 +118,36 @@ func (s *sessionsScreen) markFor(c session.Conversation) string {
 	return "*"
 }
 
-// sessionHead says which conversation the pane is about and when it was last written
+// sessionHead says which conversation the details are about and when it was last written
 func (s *sessionsScreen) sessionHead(c session.Conversation) string {
-	full := fmt.Sprintf("%s · %d messages · last written %s", c.ID, c.Messages, c.Used.Format("02 Jan 2006 15:04"))
 	if s.inner < listWide {
 		return fmt.Sprintf("%s · %d msgs · %s", c.ID, c.Messages, relTime(s.now.Sub(c.Used)))
 	}
-	return full
+	return fmt.Sprintf("%s · %d messages · last written %s", c.ID, c.Messages, c.Used.Format("02 Jan 2006 15:04"))
 }
 
-// sessionDetail is the cursor's conversation: its id, when and where written, and its first ask
+// sessionDetail is the cursor's conversation: its first ask, when and where written, and where it stopped
 func (s *sessionsScreen) sessionDetail(id string) []string {
+	if s.waiting {
+		return []string{"reading the saved conversations…"}
+	}
 	c := s.conversation(id)
 	if c.ID == "" {
 		return nil
 	}
-	lines := []string{s.sessionHead(c)}
-	lines = append(lines, shortenHome(c.Root))
+	var lines []string
+	if s.beside {
+		lines = append(lines, styleAccent.Render(screenRow(c.First, s.inner)))
+	}
+	lines = append(lines, styleDim.Render(s.sessionHead(c)), styleDim.Render(shortenHome(c.Root)))
 	switch {
 	case c.ID == s.current:
 		lines = append(lines, styleWarn.Render("this is the conversation this run is in"))
 	case c.Root != s.root:
 		lines = append(lines, styleWarn.Render("ykode --continue "+c.ID+" --root "+c.Root))
 	}
-	if c.First != "" {
-		lines = append(lines, styleDim.Render(c.First))
+	if room := s.room - len(lines) - 2; room >= previewMin {
+		lines = append(append(lines, ""), s.stopped(c, s.inner, room+1)...)
 	}
 	return lines
 }
@@ -150,6 +188,7 @@ func (m *model) continueWith(id string) error {
 
 	// the screen holds the conversation that was given up, and the walk-back holds its asks
 	m.log.forget()
+	m.sel = selection{}
 	asks := resume(&m.log, id, m.agent.Conversation())
 	m.history, m.histIdx = asks, len(asks)
 	m.log.notice("what this run was doing stays saved: it is in the list again")
@@ -162,6 +201,20 @@ func trimProject(root string) string {
 		return base
 	}
 	return shortenHome(root)
+}
+
+// dayGroup is the heading a conversation is listed under, by how long ago it was written
+func dayGroup(now, used time.Time) string {
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch {
+	case !used.Before(midnight):
+		return "today"
+	case !used.Before(midnight.AddDate(0, 0, -1)):
+		return "yesterday"
+	case !used.Before(midnight.AddDate(0, 0, -6)):
+		return "this week"
+	}
+	return "earlier"
 }
 
 // relTime is when a conversation was last written: minutes and hours, then days

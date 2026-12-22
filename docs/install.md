@@ -1,45 +1,43 @@
-# Installing ykode
+# Installing
 
-You need a unix system and Go 1.27 or newer. No Windows port is planned: a command runs in its own
-process group so that cancelling it takes its children too, which is a `setpgid` and `kill(-pid)`
-thing.
+ykode runs on Linux and macOS. There is no Windows version.
 
 ## From source
 
+You need Go 1.27 or newer.
+
 ```sh
 git clone https://github.com/yuriy-kovalchuk/ykode && cd ykode
-make build    # bin/ykode: CGO off, -trimpath, version stamped from git describe
-make install  # into ~/.local/bin
+make install       # builds, then copies ykode to ~/.local/bin
 ykode --version
 ```
 
-`sh scripts/install.sh` clones and installs without cloning by hand (`--add-to-path` appends the
-PATH line). `make uninstall` takes `PURGE=1` to remove `~/.ykode` as well.
+`make build` only builds `bin/ykode`. `make uninstall` removes the binary; `make uninstall PURGE=1` also
+deletes `~/.ykode`, with your settings and conversations.
 
-## A release binary
+`scripts/install.sh` does the clone and install in one step; `--add-to-path` also adds the folder to your
+shell's `PATH`.
 
-A tagged release needs no toolchain at all: it publishes the three cross-built binaries —
-`ykode-linux-amd64` (Linux x86-64), `ykode-linux-arm64` (Linux ARM64) and `ykode-darwin-arm64` (Apple
-silicon) — with `SHA256SUMS` and a cosign bundle per binary (`.sigstore.json`), on the Releases
-page. Checking a download you did not build yourself:
+## From a release
+
+The [Releases](https://github.com/yuriy-kovalchuk/ykode/releases) page has binaries for Linux (`amd64`,
+`arm64`) and Apple silicon, with `SHA256SUMS` and a cosign signature for each. To check a download, set
+`f` to its name:
 
 ```sh
-cosign verify-blob ykode-darwin-arm64-v0.1.0 \
-  --bundle ykode-darwin-arm64-v0.1.0.sigstore.json \
+f=ykode-linux-amd64-v0.1.2
+cosign verify-blob "$f" --bundle "$f.sigstore.json" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/yuriy-kovalchuk/ykode/\.github/workflows/cd\.yml@refs/tags/v'
 ```
 
 ## The server
 
-The default server is `http://127.0.0.1:8080/v1`, which is what `llama-server --host 127.0.0.1
---port 8080` answers. That server needs `--jinja` before it takes a tool call, and `--mmproj` with a
-vision encoder before it can see a picture. ykode reads the window from `/models` (llama.cpp's
-`meta.n_ctx` or its `--ctx-size`/`-c` argument, else the model's own `context_length`,
-`max_context_length` or `max_model_len`), and from llama.cpp's `/props` when the server lists one model,
-so a slot's real share is what it budgets for. Without a window the footer shows only `ctx` and a count. `--ctx` overrides
-both, for a server that reports no window or one that reports it wrong. A small window is the one hard limit, because everything
-ykode budgets (the room for a reply, the tool-result cut, folding and compaction) is measured against
-it: 16k tokens is the practical floor for a coding session, 32k or more is comfortable.
+ykode needs an OpenAI-compatible server with:
 
-To keep the server's cache across restarts, see [the server's cache across runs](settings.md#the-servers-cache-across-runs).
+- `/v1/chat/completions`, streaming, with tool calls (some servers need these switched on);
+- `/v1/models`, which lists the models;
+- image input, only if you want to show the model pictures.
+
+The context window is read from the server. If it reports none, or the wrong one, pass `--ctx N`.
+If the server needs an API key, see [API key](settings.md#api-key).

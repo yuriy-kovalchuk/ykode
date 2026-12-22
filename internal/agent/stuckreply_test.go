@@ -197,3 +197,31 @@ func TestAStallOnTheLastRoundEndsTheAsk(t *testing.T) {
 		t.Fatalf("%d requests, want the stall on the only round to end the ask", n)
 	}
 }
+
+// Ask answers nil for what the user already saw; a script asks whether there was an answer
+func TestAnAskWithoutAnAnswerSaysSo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		script string
+		cancel bool
+		want   error
+	}{
+		"answered":  {script: sse("", "8443", "", nil, "stop")},
+		"no text":   {script: sse("", "", "", nil, "stop"), want: errNoText},
+		"repeating": {script: sse("", strings.Repeat(loopParagraph, stuckLineLimit+5), "", nil, "stop"), want: errRepeating},
+		"cancelled": {script: sse("", "8443", "", nil, "stop"), cancel: true, want: errCancelled},
+	} {
+		a, done := newAgent(t, &stubServer{scripts: []string{tc.script}}, Options{CtxSize: 8000}, &captureSink{})
+		ctx, cancel := context.WithCancel(context.Background())
+		if tc.cancel {
+			cancel()
+		}
+		if err := a.Ask(ctx, "which port"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := a.Unanswered(); got != tc.want {
+			t.Errorf("%s: Unanswered = %v, want %v", name, got, tc.want)
+		}
+		cancel()
+		done()
+	}
+}

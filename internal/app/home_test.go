@@ -16,6 +16,7 @@ func scratchHome(t *testing.T) (string, string) {
 	t.Helper()
 	homeDir, root := t.TempDir(), t.TempDir()
 	t.Setenv("YKODE_HOME", homeDir)
+	t.Setenv("LOCAL_LLM_API_KEY", "")
 	home.Reset()
 	t.Cleanup(home.Reset)
 	return homeDir, root

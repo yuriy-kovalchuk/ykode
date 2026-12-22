@@ -36,7 +36,12 @@ func (a *Agent) takeWaiting() []llm.Message {
 	a.waitingMu.Unlock() // reading pictures says things, and a front end reads Waiting while it draws
 	messages := make([]llm.Message, 0, len(asks))
 	for _, ask := range asks {
-		messages = append(messages, llm.Message{Role: "user", Content: ask, Attachments: a.picturesIn(ask)})
+		expanded, err := a.expandSkill(ask)
+		if err != nil {
+			a.tell(err.Error())
+			continue
+		}
+		messages = append(messages, llm.Message{Role: "user", Content: expanded, Attachments: a.picturesIn(ask)})
 	}
 	return messages
 }

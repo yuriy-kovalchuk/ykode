@@ -12,6 +12,7 @@ import (
 	"github.com/yuriy-kovalchuk/ykode/internal/agent"
 	"github.com/yuriy-kovalchuk/ykode/internal/config"
 	"github.com/yuriy-kovalchuk/ykode/internal/home"
+	"github.com/yuriy-kovalchuk/ykode/internal/theme"
 )
 
 // settingsHome puts the settings file in a scratch folder for one test.
@@ -19,6 +20,7 @@ func settingsHome(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("YKODE_HOME", dir)
+	t.Setenv("LOCAL_LLM_API_KEY", "")
 	home.Reset()
 	t.Cleanup(home.Reset)
 	if body != "" {
@@ -281,7 +283,7 @@ func TestTheThemeMenuShowsEachThemesColours(t *testing.T) {
 	openRow(t, m, "theme")
 	m.Update(enter)
 	view := stripCodes(m.render())
-	if !strings.Contains(view, "follows the terminal's background") || !strings.Contains(view, "■■■■■■■  dark") {
+	if !strings.Contains(view, "follows the terminal") || !strings.Contains(view, "■■■■■■■  dark") {
 		t.Errorf("the themes are not shown with their colours:\n%s", view)
 	}
 }
@@ -321,18 +323,18 @@ func TestEscapeWhileTypingChangesNothing(t *testing.T) {
 	}
 }
 
-// r takes a setting back to its default, and says so when it already is one
+// delete takes a setting back to its default, and says so when it already is one
 func TestASettingIsResetToItsDefault(t *testing.T) {
 	dir := settingsHome(t, "max_turns: 40\n")
 	m := newTestModel()
 	openRow(t, m, "max_turns")
-	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDelete})
 	if fileHas(t, dir, "max_turns") || m.cfg.MaxTurns != 0 {
-		t.Errorf("r left max_turns at %d:\n%s", m.cfg.MaxTurns, settingsFile(t, dir))
+		t.Errorf("delete left max_turns at %d:\n%s", m.cfg.MaxTurns, settingsFile(t, dir))
 	}
-	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDelete})
 	if m.screen.bad || !strings.Contains(m.screen.note, "already the default") {
-		t.Errorf("a second r said %q", m.screen.note)
+		t.Errorf("a second delete said %q", m.screen.note)
 	}
 }
 
@@ -454,7 +456,7 @@ func TestNoRowOfTheListWraps(t *testing.T) {
 func TestTheThinkingLevelSaysTheEffortWordItSends(t *testing.T) {
 	settingsHome(t, "")
 	m := newTestModel()
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m.Update(tea.WindowSizeMsg{Width: 90, Height: 40})
 	openRow(t, m, "thinking_level")
 	if view := stripCodes(m.render()); !strings.Contains(view, "sent as reasoning_effort high") {
 		t.Errorf("the level does not say what it sends:\n%s", view)
@@ -590,5 +592,69 @@ func TestTheThinkingCapNamesNoCapWhileThinkingIsOff(t *testing.T) {
 	view := stripCodes(m.render())
 	if strings.Contains(view, "thinking stops at") || !strings.Contains(view, "thinking is off, so no cap is sent") {
 		t.Errorf("the cap row should say no cap goes out while thinking is off:\n%s", view)
+	}
+}
+
+// typing narrows the settings, by what they are called or what they do, and enter edits the one found
+func TestTypingFindsASetting(t *testing.T) {
+	settingsHome(t, "")
+	m := newTestModel()
+	m.Update(tea.WindowSizeMsg{Width: 130, Height: 40})
+	openRow(t, m, "theme")
+	for _, letter := range "runaway" { // a word of the note, with the letters that used to move, reset and quit
+		m.Update(typedKeys(string(letter)))
+	}
+	if m.screen == nil {
+		t.Fatal("a letter closed the screen")
+	}
+	view := stripCodes(m.render())
+	if set, _ := m.screen.current(); set.Key != "max_turns" || strings.Contains(view, "Thinking cap") {
+		t.Errorf("the search left the cursor on %q:\n%s", set.Key, view)
+	}
+	m.Update(enter)
+	if m.screen.menu == nil || m.screen.menu.key != "max_turns" {
+		t.Error("enter did not edit the setting the search found")
+	}
+	m.Update(esc)
+	m.Update(typedKeys("zzz"))
+	m.Update(enter)
+	if m.screen.menu != nil || !strings.Contains(stripCodes(m.render()), "no setting says") {
+		t.Errorf("a search that finds nothing still edits, or does not say so:\n%s", stripCodes(m.render()))
+	}
+}
+
+// backspace belongs to the search box: it no longer throws a setting away
+func TestBackspaceDoesNotResetASetting(t *testing.T) {
+	dir := settingsHome(t, "max_turns: 40\n")
+	m := newTestModel()
+	openRow(t, m, "max_turns")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if !fileHas(t, dir, "max_turns: 40") {
+		t.Error("backspace reset the setting under the cursor")
+	}
+}
+
+// a theme is drawn while the cursor is on it, and esc goes back to the one that is chosen
+func TestAThemeIsSeenBeforeItIsChosen(t *testing.T) {
+	dir := settingsHome(t, "theme: nord\n")
+	m := newTestModel()
+	t.Cleanup(func() { usePalette(theme.For(true)) })
+	openRow(t, m, "theme")
+	m.useTheme(m.cfg.Theme)
+	m.Update(enter)
+	m.Update(down)
+	if m.painted.Name == "nord" {
+		t.Error("moving through the themes draws none of them")
+	}
+	m.Update(esc)
+	if m.painted.Name != "nord" || !fileHas(t, dir, "theme: nord") {
+		t.Errorf("esc left %q on the screen", m.painted.Name)
+	}
+	m.Update(enter)
+	m.Update(down)
+	picked := m.painted.Name
+	m.Update(enter)
+	if m.painted.Name != picked || !fileHas(t, dir, "theme: "+picked) {
+		t.Errorf("picking %q left %q on the screen", picked, m.painted.Name)
 	}
 }

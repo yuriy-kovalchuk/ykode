@@ -2,9 +2,12 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -56,10 +59,11 @@ func saveConversation(t *testing.T, dir, id, root, ask string) {
 func openList(t *testing.T, m *model) string {
 	t.Helper()
 	m.input.SetValue("/sessions")
-	m.Update(enter)
+	_, cmd := m.Update(enter)
 	if m.picker == nil {
 		t.Fatal("/sessions did not open the list")
 	}
+	m.Update(cmd()) // the reading, which the screen does not wait for
 	return stripCodes(m.render())
 }
 
@@ -87,7 +91,7 @@ func TestSessionsOpensTheListOfSavedConversations(t *testing.T) {
 	if strings.Index(view, pickedID) > strings.Index(view, foreignID) {
 		t.Error("the newest conversation is not first")
 	}
-	if row := rowHolding(view, "what this run is doing"); !strings.Contains(row, "@") {
+	if row := rowHolding(view, "now   what this run is doing"); !strings.Contains(row, "@") {
 		t.Errorf("this run's conversation is not marked out: %q", row)
 	}
 	if row := rowHolding(view, "another project's ask"); !strings.Contains(row, "·") {
@@ -228,12 +232,105 @@ func TestSessionsWithNothingSavedSaysSo(t *testing.T) {
 	m := newTestModel()
 	m.cfg = config.Config{SessionDir: filepath.Join(t.TempDir(), "sessions")}
 	m.input.SetValue("/sessions")
-	m.submit()
+	_, cmd := m.submit()
+	m.Update(cmd())
 
 	if m.picker != nil {
 		t.Error("an empty folder opened an empty list")
 	}
 	if view := stripCodes(m.render()); !strings.Contains(view, "nothing saved yet") {
 		t.Errorf("an empty sessions folder answered:\n%s", view)
+	}
+}
+
+// the details show where a conversation stopped, and tab reads all of it without continuing it
+func TestAConversationIsReadWithoutContinuingIt(t *testing.T) {
+	m, sessions := pickerModel(t)
+	log := session.New(sessions, pickedID, m.root)
+	for i := range 30 {
+		if err := log.Append(llm.Message{Role: "user", Content: fmt.Sprintf("ask number %02d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	openList(t, m)
+	m.Update(down)
+	s := m.picker.(*sessionsScreen)
+	_, cmd := m.Update(peekMsg{id: pickedID}) // the cursor rested there
+	m.Update(cmd())
+
+	view := stripCodes(m.render())
+	if !strings.Contains(view, "where it stopped") || !strings.Contains(view, "ask number 29") || strings.Contains(view, "ask number 10") {
+		t.Errorf("the details do not show the end of the conversation:\n%s", view)
+	}
+	m.Update(tab)
+	if view = stripCodes(m.render()); !strings.Contains(view, "fix the flaky timer test") || !strings.Contains(view, "ask number 00") {
+		t.Errorf("the reader does not open on the start:\n%s", view)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if view = stripCodes(m.render()); !strings.Contains(view, "ask number 29") || !strings.Contains(view, "100%") {
+		t.Errorf("end did not reach the end:\n%s", view)
+	}
+	at := m.view.at
+	m.Update(wheel(tea.MouseWheelUp))
+	if view = stripCodes(m.render()); strings.Contains(view, "100%") || m.view.at != at {
+		t.Errorf("the wheel did not scroll what is being read:\n%s", view)
+	}
+	m.Update(esc)
+	if m.picker == nil || s.expanded || len(m.agent.Conversation()) != 1 {
+		t.Error("esc should go back to the list, with nothing continued")
+	}
+	m.Update(tab)
+	m.Update(enter)
+	if got := len(m.agent.Conversation()); m.picker != nil || got != 33 {
+		t.Errorf("enter while reading left the run on %d messages", got)
+	}
+}
+
+// a conversation read after the cursor left it is dropped, and one that cannot be read says so
+func TestAPreviewBelongsToTheRowUnderTheCursor(t *testing.T) {
+	m, sessions := pickerModel(t)
+	openList(t, m)
+	m.Update(down)
+	m.Update(peekedMsg{id: foreignID, messages: []llm.Message{{Role: "user", Content: "from elsewhere"}}})
+	if view := stripCodes(m.render()); strings.Contains(view, "from elsewhere") {
+		t.Errorf("another row's conversation is under this one:\n%s", view)
+	}
+	if err := os.Remove(filepath.Join(sessions, pickedID+".jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	_, cmd := m.Update(peekMsg{id: pickedID})
+	m.Update(cmd())
+	if view := stripCodes(m.render()); !strings.Contains(view, "no such file") {
+		t.Errorf("a conversation that cannot be read does not say why:\n%s", view)
+	}
+}
+
+func TestDayGroupsFollowTheCalendar(t *testing.T) {
+	now := time.Date(2026, 3, 10, 1, 0, 0, 0, time.Local)
+	for ago, want := range map[time.Duration]string{30 * time.Minute: "today", 2 * time.Hour: "yesterday",
+		26 * time.Hour: "this week", 24 * 8 * time.Hour: "earlier"} {
+		if got := dayGroup(now, now.Add(-ago)); got != want {
+			t.Errorf("%s before one in the morning is %q, want %q", ago, got, want)
+		}
+	}
+}
+
+// BenchmarkAConversationRead is a keypress while a long conversation is being read: only the first draw lays it out
+func BenchmarkAConversationRead(b *testing.B) {
+	s := &sessionsScreen{chooser: newChooser("sessions", "conversations", "esc closes"), now: time.Now(),
+		conversations: []session.Conversation{{ID: "long", First: "a long one"}}}
+	s.read = s.whole
+	s.load(s.sessionRows())
+	var messages []llm.Message
+	for range 1000 {
+		messages = append(messages, llm.Message{Role: "user", Content: "why?"},
+			llm.Message{Role: "assistant", Content: strings.Repeat("Because the **clock** is real. ", 30) + "\n\n```go\nx := 1\n```"})
+	}
+	s.peeked(peekedMsg{id: "long", messages: messages})
+	s.open()
+	b.ResetTimer()
+	for b.Loop() {
+		s.keys(down)
+		s.view(140, 40)
 	}
 }

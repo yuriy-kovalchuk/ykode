@@ -185,7 +185,7 @@ func shorten(s, root string) string {
 }
 
 // tailRows is what went wrong under the row that did it, without repeating the row above
-func tailRows(tail, note string, width int) []string {
+func tailRows(tail, note string, width, shown int) []string {
 	if tail == "" || strings.TrimSpace(tail) == "" {
 		return nil
 	}
@@ -194,9 +194,9 @@ func tailRows(tail, note string, width int) []string {
 		return nil
 	}
 	left := 0
-	if len(lines) > tailShown {
-		left = len(lines) - tailShown
-		lines = lines[len(lines)-tailShown:]
+	if len(lines) > shown {
+		left = len(lines) - shown
+		lines = lines[len(lines)-shown:]
 	}
 	rows := make([]string, 0, len(lines)+1)
 	room := width - lipgloss.Width(tailLead) // the gutter's bar is three bytes and one column

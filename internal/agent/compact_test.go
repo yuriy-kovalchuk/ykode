@@ -1060,3 +1060,21 @@ func TestTheFoldsThinkingLeavesTheSummaryItsRoom(t *testing.T) {
 		}
 	}
 }
+
+// the pictures are part of the prompt the server holds: left out, the cached prefix ends at the first
+func TestAFoldSendsThePicturesToo(t *testing.T) {
+	stub := &stubServer{scripts: []string{sse("", "## Goal\nread it\n", "", nil, "stop")}}
+	a, done := newAgentIn(t, stub, Options{CtxSize: 64000, Vision: true}, &captureSink{}, t.TempDir())
+	defer done()
+	a.add(llm.Message{Role: "user", Content: "look", Attachments: []llm.Attachment{{Modality: llm.ModalityImage, MIME: "image/png", Data: "AAAA"}}})
+	for i := range 3 {
+		id := fmt.Sprintf("c%d", i)
+		a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: json.RawMessage(`{"path":"a"}`)}}}})
+		a.add(llm.Message{Role: "tool", ToolCallID: id, CallID: id, Name: "read_file", Content: strings.Repeat("x", 9000)})
+	}
+	a.CompactAll(context.Background(), "")
+	if raw, _ := json.Marshal(stub.lastRequest(t)["messages"]); !strings.Contains(string(raw), "image/png;base64,AAAA") {
+		t.Error("the summary was asked for without the picture the conversation holds")
+	}
+}

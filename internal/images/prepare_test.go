@@ -3,6 +3,8 @@ package images
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
@@ -89,6 +91,28 @@ func TestTheNoteNamesTheKindThatTravelsNotOnlyTheKindInTheFile(t *testing.T) {
 	}
 }
 
+func TestTheSmallestPictureIsMeasuredAsItTravels(t *testing.T) {
+	src := picture(1000, 1000, false)
+	img, _, err := image.Decode(bytes.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pngBytes, err := encodePNG(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := smallestUnder(img)
+	if !ok {
+		t.Fatal("no encoding fit")
+	}
+	if len(got.Data) > len(encoded(pngBytes)) {
+		t.Errorf("chose a larger payload: got %d base64 bytes, PNG has %d", len(got.Data), len(encoded(pngBytes)))
+	}
+	if len(got.Data) > maxEncoded {
+		t.Errorf("returned %d encoded bytes, cap=%d", len(got.Data), maxEncoded)
+	}
+}
+
 // noise compresses badly: jpeg wins when png cannot stay inside what one image may cost
 func TestAPictureIsNotSentPastWhatAnImageMayCost(t *testing.T) {
 	got, err := Prepare(picture(2000, 2000, true), MimePng)
@@ -107,6 +131,18 @@ func TestBytesThatAreNotAPictureSaySo(t *testing.T) {
 	_, err := Prepare([]byte("this is a paragraph, not a picture"), MimePng)
 	if err == nil || !strings.Contains(err.Error(), "decod") {
 		t.Errorf("err = %v, want it to say the picture could not be decoded", err)
+	}
+}
+
+func TestAnOversizedImageIsRefusedFromItsHeader(t *testing.T) {
+	data := picture(1, 1, false)
+	binary.BigEndian.PutUint32(data[16:20], uint32(maxDecodePixels+1))
+	binary.BigEndian.PutUint32(data[20:24], 1)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+
+	_, err := Prepare(data, MimePng)
+	if err == nil || !strings.Contains(err.Error(), "refusing to decode") {
+		t.Errorf("oversized image error = %v, want the decoded-pixel limit", err)
 	}
 }
 

@@ -26,6 +26,10 @@ type Agent struct {
 	prompt          string       // the system message, built once so the cached prefix never moves
 	branch          string       // the branch the prompt was built on, which the screen can show at once
 	task            string       // the prompt being answered, which compaction keeps word for word
+	steered         []string     // asks typed into the run since, kept word for word beside it
+	stopped         error        // why the last ask ended without an answer; nil when it got one
+	repeats         sameCalls    // rounds in a row that made the same calls and got the same results
+	served          servedPrompt // the last prompt the server counted, to notice a cache that went
 	environment     string       // the date and git state the last ask carried, so an ask that changes nothing repeats nothing
 	readFiles       []string     // files the folded turns read, oldest first
 	modifiedFiles   []string     // and the ones they wrote or edited

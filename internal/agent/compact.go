@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/yuriy-kovalchuk/ykode/internal/llm"
@@ -73,7 +74,7 @@ func (a *Agent) fold(ctx context.Context, everything bool, focus string) int {
 	}
 	a.sanitizeHistory()
 	before := a.estimateTokens()
-	start, task := a.compactCut(everything)
+	start, asks := a.compactCut(everything)
 	if start < 2 {
 		a.compactedAt = callBlocks(a.history) // the next try waits for new work, not for the next turn
 		a.tell("too little older work to fold")
@@ -85,7 +86,7 @@ func (a *Agent) fold(ctx context.Context, everything bool, focus string) int {
 		a.tell("the older turns could not be summarised, so they stay as they are: " + err.Error())
 		return 0
 	}
-	dropped := a.dropping(start, task)
+	dropped := a.dropping(start, asks)
 	if len(summary) >= historyBytes(dropped) {
 		// the recap would be as big as what it replaces: folding would cost a request and save nothing
 		a.compactedAt = callBlocks(a.history)
@@ -94,9 +95,9 @@ func (a *Agent) fold(ctx context.Context, everything bool, focus string) int {
 	}
 	a.noteFiles(dropped)
 	kept := []llm.Message{{Role: "user", Content: FoldMark + "\n" + summary + a.fileBlocks() + a.planBlock()}}
-	if task > 0 {
+	for _, at := range asks {
 		// the job in hand is kept word for word: a summary is for what happened, not for the ask's wording
-		kept = append(kept, a.history[task])
+		kept = append(kept, a.history[at])
 	}
 	a.history = append(a.history[:1:1], append(kept, a.history[start:]...)...)
 	a.recountBytes()
@@ -126,12 +127,15 @@ func (a *Agent) foldOverdue() bool {
 	return a.compactedAt < 0 || callBlocks(a.history)-a.compactedAt >= foldGap
 }
 
-// dropping is what the summary replaces: all but the kept calls and the one ask kept verbatim
-func (a *Agent) dropping(start, task int) []llm.Message {
-	if task <= 0 {
-		return a.history[1:start]
+// dropping is what the summary replaces: all but the kept calls and the asks kept verbatim
+func (a *Agent) dropping(start int, asks []int) []llm.Message {
+	var gone []llm.Message
+	for i := 1; i < start; i++ {
+		if !slices.Contains(asks, i) {
+			gone = append(gone, a.history[i])
+		}
 	}
-	return append(append([]llm.Message{}, a.history[1:task]...), a.history[task+1:start]...)
+	return gone
 }
 
 // canCompact says there is a call to fold and one to keep: with one call, keep everything
@@ -140,7 +144,7 @@ func (a *Agent) canCompact() bool {
 }
 
 // compactCut picks where the kept part starts, never between a call and its replies
-func (a *Agent) compactCut(everything bool) (start, task int) {
+func (a *Agent) compactCut(everything bool) (start int, asks []int) {
 	var blocks []int
 	for i, m := range a.history {
 		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
@@ -148,7 +152,7 @@ func (a *Agent) compactCut(everything bool) (start, task int) {
 		}
 	}
 	if len(blocks) == 0 || (len(blocks) < 2 && !everything) {
-		return 0, 0
+		return 0, nil
 	}
 	// a small window holds few big calls, so it keeps the newest one: a fold that frees something wins
 	keep := 1
@@ -171,15 +175,28 @@ func (a *Agent) compactCut(everything bool) (start, task int) {
 			}
 		}
 		if !reached || start < 2 {
-			return 0, 0 // everything older than the newest calls is less than the room asked for: nothing to fold
+			return 0, nil // everything older than the newest calls is less than the room asked for: nothing to fold
 		}
 	}
-	for i := start - 1; i > 0; i-- {
-		if a.history[i].Role == "user" && a.history[i].Content == a.task { // ykode's own notes are user messages too
-			return start, i
+	return start, a.liveAsks(start)
+}
+
+// liveAsks is where the newest copy of each ask being answered sits before a position, oldest first
+func (a *Agent) liveAsks(before int) []int {
+	var at []int
+	seen := map[string]bool{}
+	for i := before - 1; i > 0; i-- {
+		if m := a.history[i]; a.isLiveAsk(m) && !seen[m.Content] { // ykode's own notes are user messages too
+			seen[m.Content] = true
+			at = append([]int{i}, at...)
 		}
 	}
-	return start, 0
+	return at
+}
+
+// isLiveAsk says a message is what this run is answering: the ask, or one typed into it since
+func (a *Agent) isLiveAsk(m llm.Message) bool {
+	return m.Role == "user" && (m.Content == a.task || slices.Contains(a.steered, m.Content))
 }
 
 // summarise sends history[:start] exactly as before, plus one instruction, so the cache covers it
@@ -204,7 +221,8 @@ func (a *Agent) summarise(ctx context.Context, start int, focus string) (string,
 		}
 		req := llm.ChatRequest{
 			Model: a.model, Messages: messages, Tools: a.specs(), ToolChoice: choice,
-			MaxTokens: room, Sampling: a.opts.NoThink,
+			Modalities: a.inputModes(), // without the pictures the cached prefix ends at the first one
+			MaxTokens:  room, Sampling: a.opts.NoThink,
 			ReasoningEffort:    effort,
 			ChatTemplateKwargs: kwargs,
 		}

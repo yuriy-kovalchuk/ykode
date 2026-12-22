@@ -131,21 +131,25 @@ func (t *ReadFile) read(ctx context.Context, args json.RawMessage) (Result, erro
 		return Result{}, fmt.Errorf("read_file %q: offset %d is past the end of a %d line file", in.Path, first, len(lines))
 	}
 	window, unasked := t.window(), in.Limit == 0 && in.Offset <= 1
-	last := first - 1 + clampLimit(in.Limit, window, maxReadLimit)
+	asked := clampLimit(in.Limit, window, maxReadLimit)
+	last := first - 1 + asked
 	if last > len(lines) {
 		last = len(lines)
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: lines %d-%d of %d\n", h.shown(), first, last, len(lines))
-	shown := first - 1
+	shown, cutNote := first-1, ""
 	for n := first; n <= last; n++ {
 		entry := lines[n-1] + "\n"
 		if b.Len()+len(entry) > t.aim() {
 			// one huge line still gets its head shown, and only when the header left budget for it
 			room := t.aim() - b.Len() - headCutSlack
 			if n == first && room > 0 {
-				b.WriteString(cutUTF8(lines[n-1], room) + "\n")
+				head := cutUTF8(lines[n-1], room)
+				b.WriteString(head + "\n")
+				cutNote = fmt.Sprintf("\n[line %d is cut: %d of its %d bytes shown; for the rest use exec_command, e.g. sed -n '%dp' %q | cut -c %d-]\n",
+					n, len(head), len(lines[n-1]), n, h.shown(), len(head)+1)
 				shown = n
 			}
 			break
@@ -159,9 +163,13 @@ func (t *ReadFile) read(ctx context.Context, args json.RawMessage) (Result, erro
 			t.aim(), first, first+smallWindow-1)
 		return Result{Text: b.String()}, nil
 	}
+	b.WriteString(cutNote)
 	if shown < len(lines) {
 		reason := "pass a larger limit"
-		if shown < last {
+		if asked >= maxReadLimit {
+			reason = fmt.Sprintf("%d lines is the most one read gives", maxReadLimit)
+		}
+		if shown < last || cutNote != "" {
 			reason = fmt.Sprintf("%d byte limit", t.aim())
 		}
 		fmt.Fprintf(&b, "\n[%d of %d lines shown (%s); continue with offset=%d]\n", shown-first+1, len(lines), reason, shown+1)

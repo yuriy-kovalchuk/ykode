@@ -187,6 +187,17 @@ func wordByte(c byte) bool {
 	return c == '_' || c >= 0x80 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
+// rowInk is a style's codes worked out once: a resize draws thousands of rows in the same four
+type rowInk struct{ before, after string }
+
+func inkOf(s lipgloss.Style) rowInk {
+	before, after, _ := strings.Cut(s.Render("x"), "x")
+	return rowInk{before: before, after: after}
+}
+
+// lay is the style's own Render for text of one line.
+func (i rowInk) lay(text string) string { return i.before + text + i.after }
+
 // changeRows draws a change as a review tool does, numbered, sided, marking the words that differ
 func changeRows(change string, limit int, width int) []string {
 	if change == "" {
@@ -199,7 +210,8 @@ func changeRows(change string, limit int, width int) []string {
 			digits = max(digits, len(strconv.Itoa(line.number)))
 		}
 	}
-	sides := diffSurface
+	del, delWord := inkOf(diffSurface.del), inkOf(diffSurface.delWord)
+	add, addWord := inkOf(diffSurface.add), inkOf(diffSurface.addWord)
 	shown := len(lines)
 	if limit > 0 {
 		shown = min(shown, limit)
@@ -216,9 +228,9 @@ func changeRows(change string, limit int, width int) []string {
 		case '#':
 			rows = append(rows, styleDim.Render(diffLead+cutToWidth(line.text, width-len(diffLead))))
 		case '-':
-			rows = append(rows, diffRow(sides.del, sides.delWord, number+"- ", line, width))
+			rows = append(rows, diffRow(del, delWord, number+"- ", line, width))
 		case '+':
-			rows = append(rows, diffRow(sides.add, sides.addWord, number+"+ ", line, width))
+			rows = append(rows, diffRow(add, addWord, number+"+ ", line, width))
 		default:
 			room := max(width-len(diffLead)-len(number)-3, 1) // the last column is left clear for the cursor
 			rows = append(rows, diffLead+styleDim.Render(number)+"  "+cutToWidth(line.text, room))
@@ -232,7 +244,7 @@ func changeRows(change string, limit int, width int) []string {
 }
 
 // diffRow is one changed line, numbered and signed, on a ground running to the screen edge
-func diffRow(ground, strong lipgloss.Style, lead string, line diffLine, width int) string {
+func diffRow(ground, strong rowInk, lead string, line diffLine, width int) string {
 	room := max(width-len(diffLead)-len(lead)-1, 1) // the last column is left clear for the cursor
 	text := cutToWidth(line.text, room)
 	kept := len(text) // how much of the line survived the cut, as bytes of the line itself
@@ -240,16 +252,16 @@ func diffRow(ground, strong lipgloss.Style, lead string, line diffLine, width in
 		kept = len(strings.TrimSuffix(text, "…"))
 	}
 	from, to := min(line.strong[0], kept), min(line.strong[1], kept)
-	row := diffLead + ground.Render(lead+text[:from])
+	row := diffLead + ground.lay(lead+text[:from])
 	if to > from {
-		row += strong.Render(text[from:to])
+		row += strong.lay(text[from:to])
 	}
 	rest := text[to:]
 	if fill := width - len(diffLead) - lipgloss.Width(lead) - lipgloss.Width(text); fill > 0 {
 		rest += strings.Repeat(" ", fill)
 	}
 	if rest != "" {
-		row += ground.Render(rest)
+		row += ground.lay(rest)
 	}
 	return row
 }

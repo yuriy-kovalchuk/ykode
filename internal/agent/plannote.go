@@ -31,6 +31,9 @@ func (a *Agent) planReminder(calls []llm.ToolCall) string {
 	return planNote(steps)
 }
 
+// planNoteOpen is how the reminder begins on a result.
+const planNoteOpen = "\n\n(plan: step "
+
 // planNote names the step the plan is on, so a model whose plan call scrolled far back still knows it
 func planNote(steps []tools.PlanStep) string {
 	at, left := -1, 0

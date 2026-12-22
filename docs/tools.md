@@ -1,35 +1,41 @@
 # Tools
 
-Six tools, in one file each. `/tools` shows what each description costs the prompt, and
-`tools.disabled` ([settings](settings.md)) takes any of them off the list the model is offered.
+The model has six tools. `/tools` shows exactly what it is told about each, and `tools.disabled` in the
+[settings](settings.md) removes any of them.
 
 | tool | what it does |
 |---|---|
-| `read_file` | a file as text, from a line offset, capped at 2000 lines by default (`tools.read_lines`). A png, jpeg, gif or webp goes to the model as an image instead, sized down for a vision encoder |
-| `write_file` | creates or replaces a whole file, making parent directories |
-| `edit_file` | exact replacement: each `old_text` is copied from a read and must occur once, so a wrong guess fails instead of rewriting the wrong lines |
-| `exec_command` | one `sh -c` command in the project root, 60 s by default (`tools.exec_timeout_sec`), output cut to a budget that scales with the window |
-| `plan` | the model's own checklist, kept in memory and shown beside the prompt. After six rounds of calls with a step still open and no plan call, the newest result reminds the model which step the plan is on |
-| `ask_user` | one question, with choices, answered in the box below the bar |
+| `read_file` | reads a text file, 2,000 lines at a time by default, or a picture |
+| `write_file` | creates a file or replaces a whole one |
+| `edit_file` | replaces exact text, which must occur once in the file |
+| `exec_command` | runs a shell command in the project: 60 seconds by default, 10 minutes at most |
+| `plan` | keeps the checklist shown above the prompt |
+| `ask_user` | asks you a question; not offered when nobody is there to answer |
 
-## Confinement
+A result takes at most about a tenth of the context window. A command's longer output is cut in the middle
+and saved whole under `~/.ykode/logs` for a day, where the model can look up the rest.
 
-Every path is project-relative and confined to `--root` through one `*os.Root`: no path walks out, no
-symlink lands outside it, and a path outside `--root` is refused rather than asked about — a file the
-model must reach belongs in the project, or `exec_command` can read it. Nothing asks before a tool
-runs. Reads may run together; writes and commands never do. A command is not confined the way a file
-tool is: it runs with your permissions, in an
-environment reduced to `PATH`, `HOME`, `TERM` and `LANG`, and its output is cut to a tenth of the
-window (4.8 KB at a 4k context, 51.2 KB at 128k, 12 KB when the window is unknown), head and tail
-kept, with the whole of it saved under `$YKODE_HOME/logs` for 24 h (`tools.command_log_dir`,
-`tools.keep_command_logs`) and its path handed to the model.
+## What tools can reach
+
+**Nothing asks before a tool runs.**
+
+- **File tools** stay inside the project (`--root`, by default the current folder). Paths and symbolic
+  links that lead outside are refused.
+- **Commands are not confined.** They run with your permissions and can reach your files, including those
+  in `~/.ykode`, and the network. They see only `PATH`, `HOME`, `TERM` and `LANG` from your environment.
+
+For a real boundary, run ykode in a container with only the project mounted.
+
+Reads may run at the same time; writes and commands run one by one. Stopping a command also stops the
+processes it started. One that a finished command left in the background keeps running.
 
 ## Pictures
 
-A vision model sees a picture three ways: `read_file` on one, `@path` in an ask (`@shot.png`,
-`@~/Desktop/shot.png`, `@"a name with spaces.png"`), and `ctrl+v` with a picture on the clipboard, which
-saves it under `~/.ykode/pastes` for a day and types its `@path` into the box, where it can be read and
-taken out before the ask goes. A path in an ask is yours, so it may lie outside `--root`, unlike one the
-model names. `ctrl+v` reads the clipboard with `osascript` on macOS, `wl-paste` on Wayland and `xclip`
-elsewhere; with text there, it pastes the text. A model that reads no pictures is sent none, and the
-screen says so.
+If the model accepts images, you can show it one by:
+
+- writing its path in a message: `@shot.png`, `@~/Desktop/shot.png`, `@"two words.png"`. It may be
+  anywhere on your disk;
+- pressing `ctrl+v` with a picture on the clipboard (needs `wl-paste` or `xclip` on Linux).
+
+The model can also open pictures in the project with `read_file`. PNG, JPEG, GIF and WebP work, up to 12 MB
+and 16 megapixels; large ones are scaled down. A model that takes no images is sent none, and ykode says so.

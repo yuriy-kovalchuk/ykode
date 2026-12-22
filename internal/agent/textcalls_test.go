@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -85,4 +86,48 @@ func TestACallQuotedAsAnExampleIsNotCalled(t *testing.T) {
 	if calls[0].Function.Arguments == nil || !strings.Contains(string(calls[0].Function.Arguments), "real") {
 		t.Errorf("the call that ran was %s, not the one outside the example", calls[0].Function.Arguments)
 	}
+}
+
+// what a call carries is its argument, whatever it looks like: backticks in it are not a quoted example
+func TestBackticksInsideACallReachTheToolWhole(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	a := New(nil, tools.BuiltIn(root, t.TempDir(), tools.Options{}), "m", Options{}, &asksBack{})
+
+	for name, content := range map[string]string{
+		"a code span": "Run `go build` now.",
+		"a fence":     "# Title\n```sh\nmake\n```\nend",
+		"one alone":   "a ` alone",
+	} {
+		for form, body := range map[string]string{
+			"tags": "<function=write_file><parameter=path>a.md</parameter><parameter=content>" + content + "</parameter></function>",
+			"json": `<tool_call>{"name":"write_file","arguments":{"path":"a.md","content":` + string(mustMarshal(t, content)) + `}}</tool_call>`,
+		} {
+			said := "Writing `a.md`, don`t wait.\n" + body
+			calls := a.textCalls(said, 1)
+			if len(calls) != 1 {
+				t.Errorf("%s as %s: %d calls, want one", name, form, len(calls))
+				continue
+			}
+			var got struct{ Content string }
+			if err := json.Unmarshal(calls[0].Function.Arguments, &got); err != nil || got.Content != content {
+				t.Errorf("%s as %s reached the tool as %q, want %q", name, form, got.Content, content)
+			}
+			if left := withoutTextCalls(said); left != "Writing `a.md`, don`t wait." {
+				t.Errorf("%s as %s left %q in the answer", name, form, left)
+			}
+		}
+	}
+}
+
+func mustMarshal(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

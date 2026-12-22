@@ -82,7 +82,7 @@ func (a *Agent) dropOldestUnit() []llm.Message {
 	}
 	for i := 1; i < tail; i++ {
 		m := a.history[i]
-		if _, recap := recapOf(m); recap || m.Role == "tool" || (m.Role == "user" && m.Content == a.task) {
+		if _, recap := recapOf(m); recap || m.Role == "tool" || a.isLiveAsk(m) {
 			continue
 		}
 		end := i + 1

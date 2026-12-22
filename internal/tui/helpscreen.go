@@ -18,7 +18,7 @@ type helpScreen struct {
 func (m *model) openHelp() {
 	s := &helpScreen{
 		chooser: newChooser("help", "commands the session answers",
-			"enter writes it in the box · type to narrow · ↑/↓ moves · esc closes"),
+			"type to narrow · ↑/↓ moves · enter writes it in the box · esc closes"),
 		commands: agent.Commands(),
 		put:      func(command string) { m.input.SetValue(command) },
 	}

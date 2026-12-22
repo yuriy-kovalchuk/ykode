@@ -45,3 +45,6 @@ func Ensure(sub string) (string, error) {
 
 // Settings is the path of the per-user settings file; it may not exist.
 func Settings() string { return filepath.Join(Dir(), "settings.yaml") }
+
+// AuthFile is the per-user credential store; it is never a project settings file.
+func AuthFile() string { return filepath.Join(Dir(), "auth.json") }

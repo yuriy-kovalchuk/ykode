@@ -15,7 +15,9 @@ import (
 
 func newTestModel() *model {
 	a := agent.New(nil, nil, "test-model", agent.Options{}, nil)
-	return newModel(context.Background(), a, NewHub(), config.Config{})
+	m := newModel(context.Background(), a, NewHub(), config.Config{})
+	m.copyText = func(context.Context, string) error { return nil } // a test never writes the developer's clipboard
+	return m
 }
 
 func TestAScreenThatWasNeverResizedStillDraws(t *testing.T) {

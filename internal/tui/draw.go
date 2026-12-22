@@ -45,10 +45,11 @@ func (m *model) screenBottom() string {
 	return m.bottom
 }
 
-// View is the frame plus what the terminal is asked for: the whole screen, and never the pointer
+// View is the frame plus what the terminal is asked for: the pointer, for the wheel and for marking text
 func (m *model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = m.altScreen
+	v.MouseMode = tea.MouseModeCellMotion
 	paintTerminal(&v, m.painted) // leaving puts the terminal's own colours back
 	return v
 }
@@ -65,5 +66,10 @@ func (m *model) render() string {
 		return m.picker.view(m.width, m.height)
 	}
 	// stacked by hand: both blocks already stop at the edge, so JoinVertical would remeasure them
-	return strings.Repeat("\n", topRows) + m.view.view() + "\n" + m.screenBottom()
+	if len(m.log.entries) == 0 {
+		if hello := m.welcome(); hello != nil {
+			return strings.Repeat("\n", topRows) + strings.Join(hello, "\n") + "\n" + m.screenBottom()
+		}
+	}
+	return strings.Repeat("\n", topRows) + m.view.painted(m.sel.paint) + "\n" + m.screenBottom()
 }

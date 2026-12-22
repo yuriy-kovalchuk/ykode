@@ -334,6 +334,49 @@ func TestNoRequestCarriesAnAuthHeader(t *testing.T) {
 	}
 }
 
+func TestAnAPIKeyIsSentAsABearerTokenOnEveryRequest(t *testing.T) {
+	const key = "sk-test"
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if got := r.Header.Get("Authorization"); got != "Bearer "+key {
+			t.Errorf("%s did not carry the expected bearer token", r.URL.Path)
+		}
+		switch r.URL.Path {
+		case "/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"m"},{"id":"other"}]}`)
+		case "/props":
+			fmt.Fprint(w, `{"total_slots":1}`)
+		case "/slots/2":
+			fmt.Fprint(w, `{}`)
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`+"\n\n"+`data: [DONE]`+"\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL + "/v1")
+	c.APIKey = key
+	if _, err := c.Models(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.SlotCount(context.Background()); got != 1 {
+		t.Errorf("slot count = %d, want 1", got)
+	}
+	if err := c.SaveSlot(context.Background(), 2, "cache"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ChatStream(context.Background(), ChatRequest{Model: "m", Messages: []Message{{Role: "user", Content: "hi"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := requests.Load(); got != 4 {
+		t.Errorf("requests = %d, want models, props, slot and chat", got)
+	}
+}
+
 // a stream that started answering and then stops is dead; one that never started is waited for
 func TestChatStreamGivesUpOnAStreamThatGoesQuiet(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -538,6 +581,20 @@ func TestAWindowTheModelListLacksIsReadFromProps(t *testing.T) {
 	}
 }
 
+func TestTheLoadedModelInputWindowComesFromMaxInputTokens(t *testing.T) {
+	c := propsServer(t, `{"data":[
+	  {"id":"other"},
+	  {"id":"nemochonk-ultra","max_input_tokens":256000,"max_output_tokens":256000}
+	]}`, "")
+	models, err := c.Models(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 2 || models[1].CtxSize != 256000 {
+		t.Errorf("models = %+v, want the loaded model's 256000-token input window", models)
+	}
+}
+
 // several slots share one model's window, and a request only ever gets one slot's share
 func TestASlotsSmallerWindowWinsOverTheModels(t *testing.T) {
 	c := propsServer(t, `{"data":[{"id":"qwen","meta":{"n_ctx":131072}}]}`, `{"default_generation_settings":{"n_ctx":32768}}`)
@@ -654,5 +711,56 @@ func TestAQuotedErrorBodyNeverSplitsACharacter(t *testing.T) {
 	failure := chatFailure{status: "500 Internal Server Error", detail: strings.Repeat("a", maxErrorQuote-1) + strings.Repeat("é", 10)}
 	if msg := failure.Error(); !utf8.ValidString(msg) || !strings.HasSuffix(msg, ": "+strings.Repeat("a", maxErrorQuote-1)) {
 		t.Errorf("the error ends %q", msg[max(len(msg)-20, 0):])
+	}
+}
+
+// servers that follow the API parse arguments out of a string, and a resumed call must send the same bytes
+func TestArgumentsTravelAsAStringThatDoesNotChangeOnResume(t *testing.T) {
+	sent := func(args string) string {
+		raw, err := json.Marshal(ChatRequest{Messages: []Message{{Role: "assistant", ToolCalls: []ToolCall{{ID: "c1", Type: "function",
+			Function: FunctionCall{Name: "write_file", Arguments: json.RawMessage(args)}}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	live := `{"path": "a.html", "content": "<b>&\u0041 \\u003c"}`
+	saved, err := json.Marshal(json.RawMessage(live)) // what a session file holds
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent(live) != sent(string(saved)) {
+		t.Errorf("a resumed call is sent as other bytes:\n%s\n%s", sent(live), sent(string(saved)))
+	}
+	var body struct {
+		Messages []struct {
+			ToolCalls []struct {
+				Function struct{ Arguments string }
+			} `json:"tool_calls"`
+		}
+	}
+	if err := json.Unmarshal([]byte(sent(live)), &body); err != nil {
+		t.Fatalf("arguments are not a string: %v", err)
+	}
+	var want, got map[string]string
+	if json.Unmarshal([]byte(live), &want) != nil || json.Unmarshal([]byte(body.Messages[0].ToolCalls[0].Function.Arguments), &got) != nil {
+		t.Fatal("the arguments sent are not the JSON that was written")
+	}
+	if got["content"] != want["content"] || got["path"] != want["path"] {
+		t.Errorf("arguments = %q, want %q", got, want)
+	}
+}
+
+func TestAWholeAnswerInPlaceOfAStreamIsNotAskedForTwice(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"a whole answer"}}]}`)
+	}))
+	defer srv.Close()
+	_, _, err := collect(t, NewClient(srv.URL+"/v1"))
+	if err == nil || !strings.Contains(err.Error(), "instead of an event stream") || attempts.Load() != 1 {
+		t.Errorf("%d attempts, err = %v; want one, and the reason", attempts.Load(), err)
 	}
 }

@@ -21,12 +21,12 @@ const (
 	defaultSessionKeep   = 30 * 24 * time.Hour // a saved conversation lives this long
 	defaultSafety        = 4096                // room left free for one reply when no cap was asked for
 	defaultThinkingLevel = llm.DefaultThinkingLevel
-	sessionStamp         = "20060102-150405.000" // milliseconds, so two runs started together do not share one
 )
 
 // Config is the fully resolved set of settings.
 type Config struct {
 	BaseURL         string   // OpenAI-compatible base, no trailing slash
+	APIKey          Secret   // user auth.json credential, then $LOCAL_LLM_API_KEY; never in project settings
 	Args            []string // what Load was given, so the settings screen can read the file again
 	Notices         []string // what startup found worth saying, which the full screen shows first
 	EndpointSet     bool     // base_url came from a settings file, $LOCAL_LLM_URL or --base-url, not the built-in default
@@ -47,7 +47,9 @@ type Config struct {
 	Session         string        // this run's id, shared by the results and the conversations
 	KeepCommandLogs time.Duration
 	KeepSessions    time.Duration              // how long a saved conversation survives, and its saved results
-	Prompt          string                     // one task to answer and exit; empty runs the screen
+	Prompt          string                     // one task to answer and exit; -p - reads it from stdin
+	InputFile       string                     // read that task from a file instead of -p TASK
+	JSON            bool                       // write one structured result for a noninteractive task
 	TUI             bool                       // full-screen session instead of one task on stdout
 	DisabledTools   []string                   // tools the model is not offered, decided when a session starts
 	Continue        string                     // resume a saved conversation: "last" or its id
@@ -63,12 +65,15 @@ type Config struct {
 }
 
 // Load parses args (os.Args[1:]). flag.ErrHelp is returned for -h.
-func Load(args []string) (Config, error) {
+func Load(args []string) (Config, error) { return load(args, true) }
+
+// load leaves --continue unresolved when resume is false: a running session already is its conversation
+func load(args []string, resume bool) (Config, error) {
 	var f flagValues
 	fs := flag.NewFlagSet("ykode", flag.ContinueOnError)
 	fs.Usage = func() {
 		// a help text that cannot be written has nowhere to go and no result to change
-		_, _ = fmt.Fprintln(fs.Output(), "usage: ykode [--base-url URL] [--model ID] [--root DIR] [--max-turns N] [--max-tokens N] [--ctx N] [--thinking LEVEL] [--thinking-budget N] [--no-think] [-p TASK] [--continue ID] [--version]")
+		_, _ = fmt.Fprintln(fs.Output(), "usage: ykode [--base-url URL] [--model ID] [--root DIR] [--max-turns N] [--max-tokens N] [--ctx N] [--thinking LEVEL] [--thinking-budget N] [--no-think] [-p TASK] [--input FILE] [--json] [--continue ID] [--version]\n       ykode sessions search|branch|export ...")
 		fs.PrintDefaults()
 	}
 	fs.StringVar(&f.BaseURL, "base-url", "", "base URL of an OpenAI-compatible server ($LOCAL_LLM_URL, default "+defaultBaseURL+")")
@@ -80,7 +85,9 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&f.ThinkingLevel, "thinking", "", "how deeply the model thinks: off, minimal, low, medium, high, xhigh, max (default high)")
 	fs.IntVar(&f.ThinkingCap, "thinking-budget", 0, "tokens the thinking phase may take; 0 leaves it what the reply can spare (default)")
 	fs.BoolVar(&f.NoThink, "no-think", false, "shorthand for --thinking off")
-	fs.StringVar(&f.Prompt, "p", "", "answer one task and exit instead of opening a session")
+	fs.StringVar(&f.Prompt, "p", "", "answer one task and exit instead of opening a session; use - for stdin")
+	fs.StringVar(&f.InputFile, "input", "", "read one task from a file instead of -p TASK")
+	fs.BoolVar(&f.JSON, "json", false, "write one structured JSON result for a noninteractive task")
 	fs.StringVar(&f.Continue, "continue", "", "resume a saved conversation: last, or its id (enough of the id to be unique works); /sessions lists them")
 	fs.BoolVar(&f.Version, "version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
@@ -101,7 +108,10 @@ func Load(args []string) (Config, error) {
 	cfg.applyEnv()
 	cfg.applyFlags(f, cfg.flagsGiven)
 
-	if err := cfg.normalize(); err != nil {
+	if err := cfg.normalize(resume); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.applyAuth(); err != nil { // last, as a saved key belongs to the server these settings chose
 		return Config{}, err
 	}
 	return cfg, nil
@@ -128,7 +138,7 @@ func defaults() Config {
 
 // Reload reads the settings again, keeping what belongs to this run rather than to the file
 func (c Config) Reload() (Config, error) {
-	fresh, err := Load(c.Args)
+	fresh, err := load(c.Args, false)
 	if err != nil {
 		return c, err
 	}

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -32,11 +33,15 @@ func gitState(root string) (state, branch string) {
 	}
 	head := make(chan string, 1)
 	go func() { head <- GitBranch(root) }()
-	changes := gitOut(root, "status", "--porcelain")
+	changes, err := gitOut(root, "status", "--porcelain")
 	branch = <-head
 	switch {
+	case errors.Is(err, context.DeadlineExceeded) && branch == "":
+		return "unknown", ""
 	case branch == "":
 		return "not a git repository", ""
+	case err != nil:
+		return "branch " + branch + ", changes unknown (git status did not finish)", branch
 	case changes != "":
 		return "branch " + branch + ", uncommitted changes", branch
 	}
@@ -48,16 +53,24 @@ func GitBranch(root string) string {
 	if root == "" {
 		return ""
 	}
-	return gitOut(root, "rev-parse", "--abbrev-ref", "HEAD")
+	// symbolic-ref first: it also names the branch of a repository that has no commit yet
+	branch, err := gitOut(root, "symbolic-ref", "--short", "-q", "HEAD")
+	if err != nil {
+		branch, _ = gitOut(root, "rev-parse", "--abbrev-ref", "HEAD")
+	}
+	return branch
 }
 
-// gitOut runs one git command in root and returns its trimmed output, "" when it fails.
-func gitOut(root string, args ...string) string {
+// gitOut runs one git command in root and returns its trimmed output, or why there is none
+func gitOut(root string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...).Output()
-	if err != nil {
-		return ""
+	if ctx.Err() != nil {
+		return "", ctx.Err()
 	}
-	return strings.TrimSpace(string(out))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
 }

@@ -52,7 +52,7 @@ func TestToolsNarrowsToTheOneYouAreLookingFor(t *testing.T) {
 	m.Update(typedKeys("edit"))
 
 	view := stripCodes(m.render())
-	if !strings.Contains(view, "edit_file") || strings.Contains(view, "read_file") {
+	if !strings.Contains(view, "edit_file") || strings.Contains(view, "write_file") {
 		t.Errorf("the narrowed list still holds the rest:\n%s", view)
 	}
 }
@@ -73,5 +73,15 @@ func TestToolsHasNothingToChoose(t *testing.T) {
 	m.Update(esc)
 	if m.picker != nil {
 		t.Error("esc did not give the session back")
+	}
+}
+
+// tab reads what the model is told about a tool, its arguments included
+func TestTabReadsAToolsDescription(t *testing.T) {
+	m := toolsModel(t)
+	m.openTools()
+	m.Update(tab)
+	if view := stripCodes(m.render()); !strings.Contains(view, "arguments") || !strings.Contains(view, `"path"`) {
+		t.Errorf("the arguments are not there to read:\n%s", view)
 	}
 }

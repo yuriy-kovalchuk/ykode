@@ -23,7 +23,7 @@ type fakeServer struct {
 	refuses bool
 }
 
-func (f *fakeServer) probe(_ context.Context, url string) (string, []llm.ModelInfo, error) {
+func (f *fakeServer) probe(_ context.Context, url, _ string) (string, []llm.ModelInfo, error) {
 	f.asked = append(f.asked, url)
 	if f.refuses {
 		return url, nil, errors.New("connection refused")
@@ -46,6 +46,7 @@ func press(m *setupModel, keys ...tea.KeyPressMsg) {
 var (
 	enter = tea.KeyPressMsg{Code: tea.KeyEnter}
 	down  = tea.KeyPressMsg{Code: tea.KeyDown}
+	tab   = tea.KeyPressMsg{Code: tea.KeyTab}
 	esc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 	space = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 )
@@ -135,15 +136,37 @@ func TestTheProbeAddsTheV1PeopleLeaveOff(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	found, models, err := probeServer(context.Background(), srv.URL)
+	found, models, err := probeServer(context.Background(), srv.URL, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if found != srv.URL+"/v1" || len(models) != 1 || models[0].ID != "qwen" {
 		t.Errorf("found %q with %v, want %s/v1 and the one model", found, models, srv.URL)
 	}
-	if _, _, err := probeServer(context.Background(), srv.URL+"/nothing"); err == nil {
+	if _, _, err := probeServer(context.Background(), srv.URL+"/nothing", ""); err == nil {
 		t.Error("a URL nothing answers at was reported as working")
+	}
+}
+
+func TestTheSetupProbeUsesTheAPIKey(t *testing.T) {
+	const key = "sk-test"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"id":"m"},{"id":"other"}]}`)
+	}))
+	defer srv.Close()
+
+	m := newSetup(SetupStart{BaseURL: srv.URL, APIKey: key}, probeServer)
+	press(m, enter)
+	if m.step != stepModel {
+		t.Fatalf("the authenticated probe did not reach the model list: %s", m.err)
 	}
 }
 
@@ -212,5 +235,60 @@ func TestSetupTakesAPastedURL(t *testing.T) {
 	press(m, enter)
 	if len(server.asked) != 1 || server.asked[0] != "http://gpu.local:8080/v1" {
 		t.Errorf("the server was asked at %v, want the pasted URL", server.asked)
+	}
+}
+
+func TestSetupUsesAnEnteredKeyForTheProbeAndResult(t *testing.T) {
+	const existing, entered = "sk-existing", "sk-entered"
+	var probed string
+	probe := func(_ context.Context, url, key string) (string, []llm.ModelInfo, error) {
+		probed = key
+		return url, []llm.ModelInfo{{ID: "m"}}, nil
+	}
+	m := newSetup(SetupStart{BaseURL: "http://gpu.local:8080/v1", APIKey: existing}, probe)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	m.Update(tea.PasteMsg{Content: entered})
+	if view := m.render(); strings.Contains(view, entered) {
+		t.Error("the setup screen rendered the entered key instead of a mask")
+	}
+
+	press(m, enter)
+	if probed != entered {
+		t.Error("the probe did not use the key entered in the setup screen")
+	}
+	press(m, enter)
+	if m.result.APIKey != entered {
+		t.Error("the explicitly entered key was not returned for user-level saving")
+	}
+}
+
+func TestSetupDoesNotReturnAnExistingKeyAsANewCredential(t *testing.T) {
+	const existing = "sk-existing"
+	m := newSetup(SetupStart{BaseURL: "http://gpu.local:8080/v1", APIKey: existing}, (&fakeServer{}).probe)
+	if got := m.keyForProbe(); got != existing {
+		t.Error("the existing credential was not used when the optional field was empty")
+	}
+	press(m, enter, enter)
+	if m.result.APIKey != "" {
+		t.Error("setup returned an existing environment or stored key as a new credential to save")
+	}
+}
+
+// a mistyped address must not be handed the key another server gave out
+func TestTheProbeKeepsTheKeyFromAnotherServer(t *testing.T) {
+	var probed []string
+	probe := func(_ context.Context, url, key string) (string, []llm.ModelInfo, error) {
+		probed = append(probed, key)
+		return url, nil, errors.New("HTTP 401")
+	}
+	m := newSetup(SetupStart{BaseURL: "http://other:8080/v1", APIKey: "sk-mine", KeyServer: "http://mine:4000/v1"}, probe)
+	press(m, enter)
+	if len(probed) != 1 || probed[0] != "" || !strings.Contains(m.err, "was not sent") {
+		t.Errorf("another server was sent %q; the screen says %q", probed, m.err)
+	}
+	m.url.SetValue("http://mine:4000")
+	press(m, enter)
+	if probed[1] != "sk-mine" {
+		t.Error("the key's own server was not sent it")
 	}
 }

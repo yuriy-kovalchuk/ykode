@@ -22,11 +22,12 @@ const (
 	MimeGif  = "image/gif"
 	MimeWebp = "image/webp"
 
-	maxSide       = 2000      // the longest edge a model is sent
-	maxEncoded    = 4 << 20   // base64 bytes, with room left for the rest of the request
-	firstQuality  = 80        // where the jpeg quality ladder starts
-	shrinkTo      = 3.0 / 4.0 // what one more step of the ladder takes off each edge
-	maxShrinkings = 4         // steps before the picture is given up on
+	maxSide         = 2000      // the longest edge a model is sent
+	maxDecodePixels = 16 << 20  // cap header-controlled allocation before a full decode
+	maxEncoded      = 4 << 20   // base64 bytes, with room left for the rest of the request
+	firstQuality    = 80        // where the jpeg quality ladder starts
+	shrinkTo        = 3.0 / 4.0 // what one more step of the ladder takes off each edge
+	maxShrinkings   = 4         // steps before the picture is given up on
 )
 
 // Kind is the mime type these bytes start with, or "" for no image this package can prepare
@@ -53,6 +54,17 @@ type Prepared struct {
 
 // Prepare decodes, shrinks, and encodes as whichever of png and jpeg is smaller; it fails when no step fits
 func Prepare(data []byte, mime string) (Prepared, error) {
+	cfg, err := decodeConfig(data, mime)
+	if err != nil {
+		return Prepared{}, fmt.Errorf("%s image could not be decoded: %w", mime, err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return Prepared{}, fmt.Errorf("%s image holds no pixels", mime)
+	}
+	if cfg.Width > maxDecodePixels/cfg.Height {
+		return Prepared{}, fmt.Errorf("%s image is %dx%d; refusing to decode more than %d pixels",
+			mime, cfg.Width, cfg.Height, maxDecodePixels)
+	}
 	src, err := decode(data, mime)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("%s image could not be decoded: %w", mime, err)
@@ -80,6 +92,15 @@ func Prepare(data []byte, mime string) (Prepared, error) {
 	}
 }
 
+// decodeConfig reads only the header, so an image cannot allocate its pixels before the limit is checked.
+func decodeConfig(data []byte, mime string) (image.Config, error) {
+	if mime == MimeWebp {
+		return webp.DecodeConfig(bytes.NewReader(data))
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return cfg, err
+}
+
 // decode reads a picture; webp is registered here, not globally, since webp and jpeg can share bytes
 func decode(data []byte, mime string) (image.Image, error) {
 	if mime == MimeWebp {
@@ -93,16 +114,23 @@ func decode(data []byte, mime string) (image.Image, error) {
 func smallestUnder(pic image.Image) (Prepared, bool) {
 	var best Prepared
 	pngBytes, err := encodePNG(pic)
-	if err == nil && len(pngBytes) <= maxEncoded {
-		best = Prepared{MIME: MimePng, Data: encoded(pngBytes)}
+	if err == nil {
+		pngEncoded := encoded(pngBytes)
+		if len(pngEncoded) <= maxEncoded {
+			best = Prepared{MIME: MimePng, Data: pngEncoded}
+		}
 	}
 	for _, quality := range []int{firstQuality, firstQuality / 2, firstQuality / 4} {
 		jpegBytes, err := encodeJPEG(pic, quality)
-		if err != nil || len(jpegBytes) > maxEncoded {
+		if err != nil {
 			continue
 		}
-		if best.Data == "" || len(jpegBytes) < len(best.Data) {
-			best = Prepared{MIME: MimeJpeg, Data: encoded(jpegBytes)}
+		jpegEncoded := encoded(jpegBytes)
+		if len(jpegEncoded) > maxEncoded {
+			continue
+		}
+		if best.Data == "" || len(jpegEncoded) < len(best.Data) {
+			best = Prepared{MIME: MimeJpeg, Data: jpegEncoded}
 		}
 	}
 	return best, best.Data != ""

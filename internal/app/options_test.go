@@ -25,6 +25,9 @@ func TestEveryRunGetsTheSamePlanAndSettings(t *testing.T) {
 	if toolOpts.MaxResultBytes != agentOpts.MaxResult || agentOpts.MaxResult != tools.ResultBytesFor(8000) {
 		t.Error("the tools and the agent disagree on the result budget")
 	}
+	if agentOpts.Jobs == nil {
+		t.Error("the agent has no user-controlled job manager")
+	}
 }
 
 // a window named on the command line is about this server, not the next model: unmarked, a switch replaces it

@@ -18,15 +18,24 @@ import (
 )
 
 // normalize rejects nonsense settings and pins the root to an existing absolute directory.
-func (c *Config) normalize() error {
+func (c *Config) normalize(resume bool) error {
 	if c.MaxTurns < 0 {
 		return fmt.Errorf("--max-turns must be 0 (no limit) or a positive count, got %d", c.MaxTurns)
 	}
 	if c.MaxTokens < 0 {
 		return fmt.Errorf("--max-tokens must be 0 (no cap) or a positive token count, got %d", c.MaxTokens)
 	}
-	if c.Prompt != "" {
-		c.TUI = false // -p writes the answer to stdout; a screen would be drawn over it
+	if c.flagsGiven["input"] && c.InputFile == "" {
+		return fmt.Errorf("--input needs a file")
+	}
+	if c.InputFile != "" && (c.Prompt != "" || c.flagsGiven["p"]) {
+		return fmt.Errorf("--input and -p cannot be used together")
+	}
+	if c.JSON && c.Prompt == "" && c.InputFile == "" {
+		return fmt.Errorf("--json requires -p TASK, -p -, or --input FILE")
+	}
+	if c.Prompt != "" || c.InputFile != "" || c.JSON {
+		c.TUI = false // a task or a structured result cannot share the screen's output
 	}
 	if _, err := llm.ThinkingLevelValue(c.ThinkingLevel); err != nil {
 		return fmt.Errorf("thinking level %q: %w", c.ThinkingLevel, err)
@@ -64,9 +73,9 @@ func (c *Config) normalize() error {
 	if c.CommandLogDir == "" {
 		c.CommandLogDir = filepath.Join(home.Dir(), "logs")
 	}
-	c.Session = "s" + time.Now().Format(sessionStamp)
-	if c.Continue != "" {
-		id, err := resumeID(home.Dir(), c.Continue)
+	c.Session = "s" + time.Now().Format(session.IDLayout)
+	if c.Continue != "" && resume {
+		id, err := c.resumeID(home.Dir(), c.Continue)
 		if err != nil {
 			return err
 		}
@@ -84,20 +93,24 @@ var sessionIDPattern = regexp.MustCompile(`^s[0-9]{8}-[0-9]{6}(\.[0-9]{3})?$`)
 const minIDPart = 3
 
 // resumeID turns "last", an id, or enough of an id into a conversation that exists on disk.
-func resumeID(homeDir, want string) (string, error) {
+func (c *Config) resumeID(homeDir, want string) (string, error) {
 	if want != "last" && !sessionIDPattern.MatchString(want) && !partOfAnID(want) {
 		return "", fmt.Errorf("--continue %q: not a session id (they look like s20060102-150405, and enough of one works)", want)
 	}
 	dir := filepath.Join(homeDir, "sessions")
+	if want == "last" {
+		id, skipped, err := session.Newest(dir, c.Root)
+		for _, why := range skipped {
+			c.Notices = append(c.Notices, "--continue last passed over a conversation it cannot read: "+why.Error())
+		}
+		if err == nil && id == "" {
+			err = fmt.Errorf("--continue last: no saved conversation of this project in %s", dir)
+		}
+		return id, err
+	}
 	ids, err := session.List(dir)
 	if err != nil {
 		return "", err
-	}
-	if want == "last" {
-		if len(ids) == 0 {
-			return "", fmt.Errorf("--continue last: no saved conversation in %s", dir)
-		}
-		return ids[0], nil
 	}
 	if sessionIDPattern.MatchString(want) {
 		for _, id := range ids {

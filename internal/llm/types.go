@@ -203,6 +203,7 @@ type modelsResponse struct {
 		ContextLength    int `json:"context_length"`
 		MaxContextLength int `json:"max_context_length"`
 		MaxModelLen      int `json:"max_model_len"`
+		MaxInputTokens   int `json:"max_input_tokens"` // the loaded model's input window
 		Meta             struct {
 			CtxSize       int      `json:"n_ctx"`
 			InputModality []string `json:"input_modalities"` // some servers put the modalities here
@@ -330,10 +331,69 @@ func cutBytes(s string, n int) string {
 type wireMessage struct {
 	Role       string     `json:"role"`
 	Content    any        `json:"content"`
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCalls  []wireCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
 	Reasoning  string     `json:"reasoning_content,omitempty"`
+}
+
+// wireCall carries its arguments as a string, the one shape every server of this API takes
+type wireCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+func wireCalls(calls []ToolCall) []wireCall {
+	out := make([]wireCall, len(calls))
+	for i, c := range calls {
+		out[i].ID, out[i].Type = c.ID, c.Type
+		out[i].Function.Name, out[i].Function.Arguments = c.Function.Name, wireArguments(c.Function)
+	}
+	return out
+}
+
+// wireArguments spells arguments one way, so a call read back from a session file sends the same bytes
+func wireArguments(f FunctionCall) string {
+	raw, err := f.ArgsJSON()
+	if err != nil {
+		return string(f.Arguments)
+	}
+	var tight bytes.Buffer
+	if json.Compact(&tight, raw) != nil {
+		return string(raw)
+	}
+	return unescapeHTML(tight.String())
+}
+
+// htmlEscapes are the characters Go's encoder spells as escapes when a session is saved
+var htmlEscapes = map[string]string{`\u003c`: "<", `\u003e`: ">", `\u0026`: "&", `\u2028`: "\u2028", `\u2029`: "\u2029"}
+
+// unescapeHTML undoes those spellings in JSON text, stepping over an escaped backslash before one
+func unescapeHTML(s string) string {
+	if !strings.Contains(s, `\u`) {
+		return s
+	}
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' || i+1 == len(s) {
+			out.WriteByte(s[i])
+			continue
+		}
+		if i+6 <= len(s) {
+			if plain, ok := htmlEscapes[strings.ToLower(s[i:i+6])]; ok {
+				out.WriteString(plain)
+				i += 5
+				continue
+			}
+		}
+		out.WriteString(s[i : i+2])
+		i++
+	}
+	return out.String()
 }
 
 type wirePart struct {
@@ -391,7 +451,7 @@ func offTheWire(req ChatRequest) []wireMessage {
 
 // wireOf is one message with its content already decided and ykode's own result id left out.
 func wireOf(m Message, content any) wireMessage {
-	return wireMessage{Role: m.Role, Content: content, ToolCalls: m.ToolCalls,
+	return wireMessage{Role: m.Role, Content: content, ToolCalls: wireCalls(m.ToolCalls),
 		ToolCallID: m.ToolCallID, Name: m.Name, Reasoning: m.Reasoning}
 }
 

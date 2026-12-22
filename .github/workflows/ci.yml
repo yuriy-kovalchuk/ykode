@@ -58,9 +58,15 @@ jobs:
           sudo install "$RUNNER_TEMP/$f/golangci-lint" /usr/local/bin/golangci-lint
           golangci-lint version
 
+      - name: Verify module checksums
+        run: make modverify
+
       # make check is the project's gate: vet, gofmt, tests, lint. Nothing is re-derived here.
       - name: Build, then the gate
         run: make build check
+
+      - name: Race tests
+        run: make race
 
       # A pinned version: @latest would change the result from run to run; go run verifies it against
       # the checksum database. Unlike `make vuln`, this needs no Docker and it gates rather than reports.

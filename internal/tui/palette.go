@@ -26,13 +26,17 @@ var paletteGen int
 var (
 	styleDim, styleThink, styleBold, styleAccent, styleOK, styleWarn      lipgloss.Style
 	styleBad, styleWorking, styleBorder, styleRail, styleGutter, styleKey lipgloss.Style
+	// a heading, and a bullet or number, in an answer
+	styleHeading, styleBullet lipgloss.Style
+	// the shades the edge of an ask, and the rule that ends a turn, fade through
+	fadeAsk, fadeDone []lipgloss.Style
 	// a change marks its side with one coloured glyph; the words keep the terminal's own colour
 	styleAddMark, styleDelMark, styleCode lipgloss.Style
 	// code marks only what a reader looks for, keeping the source's tabs so a copy is the source
 	styleCodeDefault, styleCodeKeyword, styleCodeString, styleCodeComment, styleCodeName lipgloss.Style
 	// the four change grounds, deep or pale by the palette, the words left their own colour
-	diffSurface                                        diffSurfaces
-	overlayBox, settingsBox, settingsKey, settingsLive lipgloss.Style
+	diffSurface                            diffSurfaces
+	settingsKey, settingsLive, stylePicked lipgloss.Style
 	// the server screen keeps the cyan it always had, now the theme's cyan
 	setupBox, setupTitle, setupPick, setupError lipgloss.Style
 )
@@ -48,16 +52,28 @@ func usePalette(p theme.Palette) {
 	styleAccent, styleOK, styleWarn, styleBad = fg(p.Accent).Bold(true), fg(p.OK), fg(p.Warn), fg(p.Bad)
 	styleWorking, styleBorder, styleRail, styleGutter = fg(p.Tool).Bold(true), fg(p.Border), fg(p.Tool), fg(p.Think)
 	styleAddMark, styleDelMark, styleCode, styleKey = fg(p.OK), fg(p.Bad), fg(p.Cyan), fg(p.Accent)
+	styleHeading, styleBullet = fg(p.Accent), fg(p.Accent)
+	fadeAsk, fadeDone = shadesOf(p.Accent, p.Border), shadesOf(p.OK, p.Border)
 	code := lipgloss.NewStyle().TabWidth(-1)
 	styleCodeDefault, styleCodeKeyword = code, code.Foreground(colour(p.Tool)).Bold(true)
 	styleCodeString, styleCodeName = code.Foreground(colour(p.OK)), code.Foreground(colour(p.Cyan))
 	styleCodeComment = code.Foreground(colour(p.Muted)).Italic(true)
 	bg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Background(colour(c)) }
 	diffSurface = diffSurfaces{add: bg(p.AddGround), del: bg(p.DelGround), addWord: bg(p.AddWordGround), delWord: bg(p.DelWordGround)}
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colour(p.Accent)).Padding(0, 2)
-	overlayBox, settingsBox, settingsKey, settingsLive = box, box, fg(p.Accent).Bold(true), fg(p.OK)
+	settingsKey, settingsLive, stylePicked = fg(p.Accent).Bold(true), fg(p.OK), bg(p.Border).Foreground(colour(pickedInk(p))).Bold(true)
 	setupBox = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colour(p.Cyan)).Padding(1, 2)
 	setupTitle, setupPick, setupError = fg(p.Cyan).Bold(true), fg(p.Cyan).Bold(true), fg(p.Bad)
+}
+
+// pickedInk is the text colour that reads on the ground a picked row takes
+func pickedInk(p theme.Palette) string {
+	switch {
+	case p.Foreground != "" || !strings.HasPrefix(p.Border, "#"):
+		return p.Foreground // the theme's own, or the terminal's
+	case p.Dark:
+		return "#F4F5FA"
+	}
+	return "#1B1D26"
 }
 
 // paletteFor is the theme a setting names; auto, or a name ykode does not have, follows the background

@@ -46,7 +46,11 @@ func (m *model) trackSuggestions() {
 		return
 	}
 	m.suggestFor = m.input.Value()
-	m.suggest = suggestions(m.suggestFor)
+	// Skill candidates win over the similarly prefixed /skills command.
+	m.suggest = m.agent.SkillSuggestions(m.suggestFor)
+	if len(m.suggest) == 0 {
+		m.suggest = suggestions(m.suggestFor)
+	}
 }
 
 // completeCommand types what the candidates share; one candidate becomes the whole command
@@ -58,11 +62,11 @@ func (m *model) completeCommand() {
 	for _, c := range m.suggest[1:] {
 		shared = sharedPrefix(shared, c.Name)
 	}
-	if shared == m.input.Value() {
-		return // the candidates disagree exactly where the typing stopped
-	}
 	if len(m.suggest) == 1 && shared != "" && m.suggest[0].Args != "" {
 		shared += " " // the command is settled; the argument is yours
+	}
+	if shared == m.input.Value() {
+		return // the candidates disagree exactly where the typing stopped
 	}
 	m.input.SetValue(shared)
 	m.fitInput()

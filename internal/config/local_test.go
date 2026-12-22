@@ -130,6 +130,26 @@ func TestAProjectFileEditedByHandIsAskedAboutAgain(t *testing.T) {
 }
 
 // a row of the catalogue says which file decided it: the project's, the user's own, or neither
+func TestTheEnvironmentAPIKeyIsNeverWrittenToAProjectFile(t *testing.T) {
+	fakeHome(t)
+	root := t.TempDir()
+	t.Setenv("LOCAL_LLM_API_KEY", "sk-test")
+
+	path, err := CreateLocal(root, "http://gpu.local:9/v1", "qwen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"sk-test", "api_key"} {
+		if strings.Contains(string(raw), forbidden) {
+			t.Error("project settings contain a forbidden credential or setting key")
+		}
+	}
+}
+
 func TestACatalogueRowSaysWhichFileSetIt(t *testing.T) {
 	fakeHome(t)
 	writeSettings(t, filepath.Join(home.Dir(), "settings.yaml"), "max_turns: 9\n")

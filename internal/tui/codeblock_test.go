@@ -13,14 +13,14 @@ func TestACodeBlockCarriesNothingTheReaderDidNotWrite(t *testing.T) {
 			t.Errorf("a code block drew %q, which a copy would carry:\n%s", rule, got)
 		}
 	}
-	for _, want := range []string{"    func main() {", "\tcount := 3", "    }"} {
+	for _, want := range []string{"    func main() {", "\t" + codeTab + "count := 3", "    }"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q missing from:\n%s", want, got)
 		}
 	}
 }
 
-// colouring must not rewrite a block: a tab-indented block copies back as the same tabs
+// colouring must not rewrite a block: a tab keeps its place, drawn with room since the screen drops it
 func TestAColouredBlockKeepsTheIndentTheWriterUsed(t *testing.T) {
 	code := "func main() {\n\tcount := 3\n}\n```\n"
 	coloured := stripCodes(markdown("```go\n"+code, 60))
@@ -28,7 +28,7 @@ func TestAColouredBlockKeepsTheIndentTheWriterUsed(t *testing.T) {
 	if !strings.Contains(markdown("```go\n"+code, 60), codeOf(styleCodeKeyword)) {
 		t.Fatalf("the block under test was not coloured at all:\n%s", coloured)
 	}
-	if !strings.Contains(coloured, "\tcount := 3") {
+	if !strings.Contains(coloured, "\t"+codeTab+"count := 3") {
 		t.Errorf("a coloured block lost its tab:\n%q", coloured)
 	}
 	if indentOf(coloured, "count") != indentOf(plain, "count") {

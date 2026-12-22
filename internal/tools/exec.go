@@ -122,7 +122,7 @@ func (t *Exec) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	case runCtx.Err() != nil:
 		result += "\n[cancelled]"
 	case errors.Is(err, exec.ErrWaitDelay):
-		result += "\n[command exited but kept the output pipes open; killed]"
+		result += "\n[the command exited, but something it started is still running and holds its output: nothing it writes from here on is shown; to leave a process running, send its output to a file]"
 	default:
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) {

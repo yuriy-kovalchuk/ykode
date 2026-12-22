@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -45,6 +46,11 @@ func runTask(ctx context.Context, client *llm.Client, model llm.ModelInfo, cfg c
 	agentOpts.MaxTurns = cmp.Or(t.maxTurns, defaultMaxTurns)
 	agentOpts.Instructions = instructions
 	a := agent.New(client, tools.BuiltIn(root, project, toolOpts), model.ID, agentOpts, rec)
+	defer func() {
+		if err := a.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "ykode eval: background jobs: %v\n", err)
+		}
+	}()
 
 	start := time.Now()
 	askErr := a.Ask(ctx, t.prompt)

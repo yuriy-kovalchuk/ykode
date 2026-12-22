@@ -32,15 +32,18 @@ func Commands() []CommandSpec {
 		{Name: "/usage", Note: "what the conversation has cost the server, read from a panel of its own"},
 		{Name: "/compact", Args: "[what to keep]", Note: "fold the older turns into a summary the model writes; words after it say what the summary must keep", Waits: true},
 		{Name: "/settings", Args: "[list | key]", Note: "opens the settings screen, where a knob is changed: the project's .ykode/settings.yaml when it has one, the global file when it has not; list shows every knob, a key explains one"},
+		{Name: "/login", Note: "set the LiteLLM API key in a masked prompt; saves it in the user-level auth.json, never the project's .ykode", Waits: true},
 		{Name: "/create-local-setting", Note: "make .ykode/settings.yaml for this project; /settings then changes it instead of the global file", Waits: true},
-		{Name: "/sessions", Note: "the conversations saved for this project; on the screen, pick one and this run continues it", Waits: true},
+		{Name: "/sessions", Note: "the conversations saved for this project; on the screen, read one, or pick it and this run continues it", Waits: true},
 		{Name: "/plan", Note: "the steps of the task the model is working through, as it last wrote them"},
 		{Name: "/ctx", Note: "how full the window is, and what the server is caching, read from a panel of its own"},
 		{Name: "/tools", Note: "what the model may call, and what each description costs"},
+		{Name: "/jobs", Args: "[start COMMAND | logs ID | cancel ID]", Note: "a screen of the background commands, live, with their logs; start runs one, and none of it joins the model conversation"},
+		{Name: "/skills", Note: "the user's global markdown skills; /skill:name loads one into the next prompt"},
 		{Name: "/model", Args: "[id | number]", Note: "lists the models this server offers; an id or a number switches to it", Waits: true},
 		{Name: "/think", Args: "[level]", Note: "how deeply the model thinks: " + strings.Join(llm.ThinkingLevels(), ", "), Waits: true},
 		{Name: "/reset", Note: "forget the conversation; the screen asks first", Waits: true},
-		{Name: "/exit", Also: "/quit", Note: "quit (ctrl+c at the prompt too; mid-request it cancels the request)"},
+		{Name: "/exit", Also: "/quit", Note: "quit (ctrl+c twice at the prompt too; mid-request it cancels the request)"},
 	}
 }
 
@@ -132,6 +135,11 @@ func (a *Agent) Command(ctx context.Context, line string) (text string, quit boo
 		return a.ContextLine() + "\n", false, nil
 	case "/tools":
 		return a.ToolsLine() + "\n", false, nil
+	case "/jobs":
+		text, err := a.jobsCommand(arg)
+		return text, false, err
+	case "/skills":
+		return a.SkillsLine(), false, nil
 	case "/model":
 		return a.modelCommand(ctx, arg), false, nil
 	case "/think":
