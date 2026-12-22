@@ -103,6 +103,11 @@ func Run(args []string, version string) error {
 
 	front := NewFrontEnd(cfg)
 	a := agent.New(client, tools.BuiltIn(root, cfg.Root, toolOpts), model.ID, agentOpts, front.View)
+	defer func() {
+		if err := a.Close(); err != nil {
+			fmt.Fprintln(os.Stderr, "ykode: background jobs:", err)
+		}
+	}()
 	if cfg.Continue != "" {
 		saved, err := session.LoadAll(cfg.SessionFile, cfg.Root)
 		if err != nil {

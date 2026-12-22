@@ -15,15 +15,17 @@ Six tools, in one file each. `/tools` shows what each description costs the prom
 `write_file` refuses to replace an existing file when reading its old contents fails; only a missing
 file is treated as a new one.
 
-A line too long for the result budget is shown up to the cut, with a note saying how much is missing. A process a
-command leaves running in the background keeps running; the note says so when it still holds the output.
+A line too long for the result budget is shown up to the cut, with a note saying how much is missing. A foreground
+process a command leaves running in the background keeps running; the note says so when it still holds the output.
+Long-running commands can instead be managed as user-controlled `/jobs`; see [Commands and keys](usage.md).
 
 ## Confinement
 
 Every path is project-relative and confined to `--root` through one `*os.Root`: no path walks out, no
 symlink lands outside it, and a path outside `--root` is refused rather than asked about — a file the
 model must reach belongs in the project, or `exec_command` can read it. Nothing asks before a tool
-runs. Reads may run together; writes and commands never do. A command is not confined the way a file
+runs. Foreground reads may run together; foreground writes and commands never do. User-managed
+`/jobs` processes are separate and can outlive a turn. A command is not confined the way a file
 tool is: it runs with your permissions, in an
 environment reduced to `PATH`, `HOME`, `TERM` and `LANG`, and its output is cut to a tenth of the
 window (4.8 KB at a 4k context, 51.2 KB at 128k, 12 KB when the window is unknown), head and tail

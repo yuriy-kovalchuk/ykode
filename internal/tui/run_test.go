@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/yuriy-kovalchuk/ykode/internal/agent"
+	"github.com/yuriy-kovalchuk/ykode/internal/tools"
 )
 
 // an ask typed into a running turn goes to that run and stays on screen until it is taken
@@ -107,6 +108,27 @@ func TestAReadOnlyCommandAnswersDuringATurn(t *testing.T) {
 	m.submit()
 	if m.picker == nil {
 		t.Errorf("/usage was held up by the turn:\n%s", m.log.render(80))
+	}
+}
+
+func TestJobsCommandAnswersDuringATurnWithoutStartingAModelTurn(t *testing.T) {
+	m := newTestModel()
+	m.width, m.height = 80, 24
+	jobs := tools.NewJobManager(t.TempDir(), t.TempDir())
+	t.Cleanup(func() {
+		if err := jobs.Close(); err != nil {
+			t.Errorf("close jobs: %v", err)
+		}
+	})
+	m.agent = agent.New(nil, nil, "test-model", agent.Options{Jobs: jobs}, nil)
+	m.running = true
+	m.input.SetValue("/jobs")
+	m.submit()
+	if m.err != "" {
+		t.Fatalf("/jobs failed: %s", m.err)
+	}
+	if out := m.log.render(80); !strings.Contains(out, "no background jobs") {
+		t.Errorf("/jobs did not answer during a turn:\n%s", out)
 	}
 }
 

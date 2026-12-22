@@ -12,6 +12,7 @@ func Options(cfg config.Config, model string, ctxSize int) (tools.Options, agent
 	resultBytes := tools.ResultBytesFor(ctxSize)
 	thinking, noThink := cfg.SamplingFor(model)
 	plan := tools.NewPlan() // one list: the tool writes it while the screen reads it
+	jobs := tools.NewJobManager(cfg.Root, cfg.CommandLogDir)
 	return tools.Options{
 		ReadLines:      cfg.ReadLines,
 		ExecTimeout:    cfg.ExecTimeout,
@@ -34,6 +35,7 @@ func Options(cfg config.Config, model string, ctxSize int) (tools.Options, agent
 		Disabled:         cfg.DisabledTools,
 		Root:             cfg.Root,
 		Plan:             plan,
+		Jobs:             jobs,
 		Cards:            cfg.Cards(),
 	}
 }

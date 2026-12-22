@@ -9,6 +9,10 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Added
 
+- **Background jobs can be managed with `/jobs`.** `/jobs start COMMAND` runs a long shell command
+  without blocking the prompt; `/jobs` lists status, `/jobs logs ID` reads its log, and `/jobs cancel ID`
+  cancels its process group. Jobs are user-controlled, never added to the model conversation, and are
+  cancelled when ykode exits.
 - **Global Markdown skills can be loaded on demand.** Skills live only in `$YKODE_HOME/skills`;
   `/skills` lists them, `/skill` or `/skill:` autocompletes their names, and `/skill:name [arguments]`
   loads one into the current prompt without changing the system prompt or adding project-local skill

@@ -38,6 +38,7 @@ func Commands() []CommandSpec {
 		{Name: "/plan", Note: "the steps of the task the model is working through, as it last wrote them"},
 		{Name: "/ctx", Note: "how full the window is, and what the server is caching, read from a panel of its own"},
 		{Name: "/tools", Note: "what the model may call, and what each description costs"},
+		{Name: "/jobs", Args: "[start COMMAND | logs ID | cancel ID]", Note: "run and inspect long-running shell commands without adding them to the model conversation"},
 		{Name: "/skills", Note: "the user's global markdown skills; /skill:name loads one into the next prompt"},
 		{Name: "/model", Args: "[id | number]", Note: "lists the models this server offers; an id or a number switches to it", Waits: true},
 		{Name: "/think", Args: "[level]", Note: "how deeply the model thinks: " + strings.Join(llm.ThinkingLevels(), ", "), Waits: true},
@@ -134,6 +135,9 @@ func (a *Agent) Command(ctx context.Context, line string) (text string, quit boo
 		return a.ContextLine() + "\n", false, nil
 	case "/tools":
 		return a.ToolsLine() + "\n", false, nil
+	case "/jobs":
+		text, err := a.jobsCommand(arg)
+		return text, false, err
 	case "/skills":
 		return a.SkillsLine(), false, nil
 	case "/model":

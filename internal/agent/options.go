@@ -12,22 +12,23 @@ import (
 // Options configures one agent.
 type Options struct {
 	MaxTurns         int
-	MaxTokens        int          // cap on one response
-	KeepRecentTokens int          // what a fold leaves of the newest work, at least; 0 keeps only the newest calls
-	SafetyMargin     int          // tokens left free for the chat template; 0 means ctxSafetyTok
-	CtxPinned        bool         // --ctx fixed the window: a model switch keeps it
-	CtxSize          int          // server context window; 0 = unknown, no budgeting
-	ThinkingLevel    string       // off, minimal, low, medium, high, xhigh, max; empty is medium
-	ThinkingBudget   int          // tokens the thinking phase may take; 0 leaves it what the reply can spare
-	Thinking         llm.Sampling // sent while the model thinks
-	NoThink          llm.Sampling // sent with thinking off; Qwen's cards recommend different values
-	Instructions     string       // what the project's AGENTS.md / CLAUDE.md said
-	MaxResult        int          // byte cap on one tool result; 0 means the tools' own default
-	Session          *session.Log // append-only copy of the conversation, for --continue
-	Root             string       // the project root, recorded with every call
-	Vision           bool         // the model in use reads images, so a picture read from a file is worth sending
-	Disabled         []string     // tools the model is never offered, taken out before the first request
-	Plan             *tools.Plan  // the steps of a long task: the model writes them, a front end shows them
+	MaxTokens        int               // cap on one response
+	KeepRecentTokens int               // what a fold leaves of the newest work, at least; 0 keeps only the newest calls
+	SafetyMargin     int               // tokens left free for the chat template; 0 means ctxSafetyTok
+	CtxPinned        bool              // --ctx fixed the window: a model switch keeps it
+	CtxSize          int               // server context window; 0 = unknown, no budgeting
+	ThinkingLevel    string            // off, minimal, low, medium, high, xhigh, max; empty is medium
+	ThinkingBudget   int               // tokens the thinking phase may take; 0 leaves it what the reply can spare
+	Thinking         llm.Sampling      // sent while the model thinks
+	NoThink          llm.Sampling      // sent with thinking off; Qwen's cards recommend different values
+	Instructions     string            // what the project's AGENTS.md / CLAUDE.md said
+	MaxResult        int               // byte cap on one tool result; 0 means the tools' own default
+	Session          *session.Log      // append-only copy of the conversation, for --continue
+	Root             string            // the project root, recorded with every call
+	Vision           bool              // the model in use reads images, so a picture read from a file is worth sending
+	Disabled         []string          // tools the model is never offered, taken out before the first request
+	Plan             *tools.Plan       // the steps of a long task: the model writes them, a front end shows them
+	Jobs             *tools.JobManager // user-controlled background commands; nil disables /jobs
 	// Cards are the per-model sampling a settings file gave, so a switch does not keep old numbers
 	Cards map[string]llm.ModelCard
 

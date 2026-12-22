@@ -103,6 +103,7 @@ one, such as a `branch` at `0` or what `/reset` leaves, is passed over and is no
 | `/think [level]` | how deeply the model thinks, sent as `reasoning_effort`; the token cap is `thinking_budget` |
 | `/plan` | the checklist as the model last wrote it |
 | `/tools` | what the model may call, and what each description costs |
+| `/jobs [start COMMAND \| logs ID \| cancel ID]` | run and inspect long-running shell commands without adding them to the model conversation |
 | `/skills` | list the global Markdown skills without loading their bodies; see [Skills](skills.md) |
 | `/skill:name [arguments]` | load one global skill into this prompt; `/skill` or `/skill:` offers tab completion; see [Skills](skills.md) |
 | `/settings [list \| key]` | the settings screen, where every knob is changed; `list` prints every one, a key explains it |
@@ -113,6 +114,23 @@ one, such as a `branch` at `0` or what `/reset` leaves, is passed over and is no
 
 Leaving a session that saved anything ends with the command that resumes it, alone on the last line,
 so the whole line can be copied: `ykode --continue s20261127-101010 --root /path/to/project`.
+
+### Background jobs
+
+In the interactive screen, `/jobs start COMMAND` starts a shell command in the project root and returns
+its job id immediately. `/jobs` lists ids, commands and states; `/jobs logs ID` shows the job state, log
+path and a cleaned log preview; `/jobs cancel ID` cancels its process group. Logs are capped at the last
+64 KiB in that preview, while the full log remains on disk.
+
+Jobs are user-controlled only: the model is not offered a jobs tool, and its prompt and tool list do not
+change. Job output is not appended to the conversation or session log. Commands use the same scrubbed
+environment and process-group cancellation as `exec_command`; running jobs are cancelled when ykode
+exits. A command that leaves children holding its output is marked failed and its process group is
+killed after the existing wait delay. Logs live under `tools.command_log_dir` and are cleaned according
+to `tools.keep_command_logs`.
+
+A job is still an arbitrary shell command with your permissions, not a sandbox. Foreground tool calls
+remain serial, but a running job can overlap later work; do not use one for concurrent project edits.
 
 ## Keys
 
