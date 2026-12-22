@@ -123,8 +123,8 @@ func (c *Client) Models(ctx context.Context) ([]ModelInfo, error) {
 			info.CtxSize, _ = flagValue(m.Status.Args, "--ctx-size", "-c")
 		}
 		if info.CtxSize == 0 {
-			// what the server runs with comes first; the model's own limit is the last thing to go by
-			info.CtxSize = cmp.Or(m.ContextLength, m.MaxContextLength, m.MaxModelLen)
+			// what the server runs with comes first; an input-specific limit is safer than total model length
+			info.CtxSize = cmp.Or(m.MaxInputTokens, m.ContextLength, m.MaxContextLength, m.MaxModelLen)
 		}
 		// a server that thought about what it feeds the model says so; llama.cpp says only that it has a projector
 		info.Vision = takesImages(m.Meta.InputModality) || takesImages(m.Architecture.InputModality) ||

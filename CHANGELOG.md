@@ -34,6 +34,9 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Fixed
 
+- **The context maximum now comes from `max_input_tokens`.** Routers can list several models and annotate
+  only the loaded one; ignoring that field left startup and `--continue` showing just the current count.
+  The footer now shows `ctx used/max` when the server supplies the input window.
 - **`write_file` preserves a file whose old contents cannot be read.** Only a missing file is treated
   as new; any other read error stops the write instead of replacing the original.
 - **String-wrapped tool arguments run after normalization.** Servers that nest a JSON object in a

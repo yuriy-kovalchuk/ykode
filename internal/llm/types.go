@@ -203,6 +203,7 @@ type modelsResponse struct {
 		ContextLength    int `json:"context_length"`
 		MaxContextLength int `json:"max_context_length"`
 		MaxModelLen      int `json:"max_model_len"`
+		MaxInputTokens   int `json:"max_input_tokens"` // the loaded model's input window
 		Meta             struct {
 			CtxSize       int      `json:"n_ctx"`
 			InputModality []string `json:"input_modalities"` // some servers put the modalities here

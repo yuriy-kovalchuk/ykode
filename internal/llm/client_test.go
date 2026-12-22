@@ -538,6 +538,20 @@ func TestAWindowTheModelListLacksIsReadFromProps(t *testing.T) {
 	}
 }
 
+func TestTheLoadedModelInputWindowComesFromMaxInputTokens(t *testing.T) {
+	c := propsServer(t, `{"data":[
+	  {"id":"other"},
+	  {"id":"nemochonk-ultra","max_input_tokens":256000,"max_output_tokens":256000}
+	]}`, "")
+	models, err := c.Models(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 2 || models[1].CtxSize != 256000 {
+		t.Errorf("models = %+v, want the loaded model's 256000-token input window", models)
+	}
+}
+
 // several slots share one model's window, and a request only ever gets one slot's share
 func TestASlotsSmallerWindowWinsOverTheModels(t *testing.T) {
 	c := propsServer(t, `{"data":[{"id":"qwen","meta":{"n_ctx":131072}}]}`, `{"default_generation_settings":{"n_ctx":32768}}`)
