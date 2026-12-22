@@ -1,9 +1,11 @@
 # ykode — how to work in this repo
 
-A terminal coding agent that talks to an OpenAI-compatible chat server (normally a local
-`llama-server`). One streaming path, no provider SDK, file tools confined to one project root.
+A terminal coding agent that talks to an OpenAI-compatible chat server (normally a
+local one). One streaming path, no provider SDK, file tools confined to one project root.
 `README.md` and the pages under `docs/` it links are the user-facing specification: anything a user
 would notice belongs there too, in the page that covers it (settings, tools, commands and keys, …).
+Those pages are short on purpose: say what a user can do, not how it is built, and name no other product
+unless a feature works only with it. How it is built is `ARCHITECTURE.md`.
 
 ## Commands
 
@@ -18,7 +20,6 @@ make audit     # deps + vuln
 make fmt       # gofmt -w .
 make release   # cross-builds the three shipped targets into dist/
 make install-hooks # git checks commit subjects and v* tag names, then runs the gate
-make eval      # the scripted tasks against a real server, saved under ~/.ykode/evals; reaches the network
 ```
 
 `make check` must be clean before work is called done. `lint` is part of `check` and succeeds when
@@ -43,6 +44,7 @@ govulncheck judges, so move it together with go.mod's `go` directive, not ahead 
 | `internal/tools` | the callable surface: read, write, edit, exec, plan, ask_user |
 | `internal/llm` | `/v1/chat/completions` over `net/http`: request shapes, streaming, timings |
 | `internal/session` | the conversation on disk, append-only, resumable byte for byte |
+| `internal/skills` | the user's global Markdown skills, found at startup and loaded by `/skill:name` |
 | `internal/tui` | the full-screen front end: transcript, overlays, input, status |
 | `internal/cli` | the front end with no screen (`-p`): event consumer, trust prompt |
 | `internal/images` | a picture shrunk and encoded for a vision encoder |
@@ -114,7 +116,7 @@ nothing above them. `agent`, `tools`, `llm`, `session` and `config` never import
 
 ## Tests
 
-`go test ./... -count=1`, 780+ tests, ~88 % coverage. Every behaviour change is covered by a test
+`go test ./... -count=1`, 1,000+ tests. Every behaviour change is covered by a test
 in the test file of the component it verifies.
 
 - Names read as sentences about the behaviour: `TestTheNullDeviceIsNotATerminal`,
