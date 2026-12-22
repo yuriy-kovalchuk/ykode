@@ -184,7 +184,7 @@ func run(ctx context.Context, a *agent.Agent, hub *Hub, cfg config.Config, termi
 	_, _ = io.WriteString(terminal, titleSequence(a.Root())) // the tab says which project this is, before the first frame
 	m := newModel(ctx, a, hub, cfg)
 	m.altScreen = altScreen
-	program := tea.NewProgram(m, opts...)
+	program := tea.NewProgram(m, append(opts, tea.WithContext(ctx))...)
 	// everything a run reports reaches the screen through the hub, set before the program starts
 	hub.wire(program.Send)
 	defer hub.close()

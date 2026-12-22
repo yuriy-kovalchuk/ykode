@@ -9,6 +9,9 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Added
 
+- **`ctrl+end` jumps to the live end while reading older chat.** It works during a run and with text
+  in the prompt, and subsequent output follows the reader again. At the live end it keeps the input's
+  usual `ctrl+end` editing behavior.
 - **Text in the transcript can be marked with the mouse and is copied on release.** Drag to mark, double
   click for a word (a path or URL whole), triple click for the row; holding the drag above or below the
   transcript scrolls it. The marking is drawn reversed in every theme, and the copy leaves out the
@@ -31,6 +34,14 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Fixed
 
+- **`write_file` preserves a file whose old contents cannot be read.** Only a missing file is treated
+  as new; any other read error stops the write instead of replacing the original.
+- **String-wrapped tool arguments run after normalization.** Servers that nest a JSON object in a
+  string now reach the tool as an object, while malformed arguments still produce the parse error.
+- **Pictures are capped before decoding and measured as they travel.** Headers over 16 megapixels are
+  refused, and PNG/JPEG selection compares the base64 payloads actually sent against the 4 MiB cap.
+- **Cancelling the TUI run context stops the screen.** Bubble Tea now receives that context, so its
+  normal terminal cleanup runs on cancellation.
 - **Tab-indented code is indented on the screen.** The screen drops a tab character, so a Go or Makefile
   block in an answer was drawn flush left; a tab is now drawn with four columns of room and still copies
   back as a tab.

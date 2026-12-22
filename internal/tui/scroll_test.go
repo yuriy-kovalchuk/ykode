@@ -115,6 +115,57 @@ func TestScrolledUpTheScreenSaysSoAndMarksNewOutput(t *testing.T) {
 	}
 }
 
+// ctrl+end returns a reader to the live end without disturbing a running turn or the draft.
+func TestCtrlEndJumpsToTheLiveEndWhileReadingBack(t *testing.T) {
+	m := longSession(t)
+	m.running = true
+	m.input.SetValue("a draft being written")
+	m.refresh()
+	for i := 0; i < 5; i++ {
+		m.Update(wheel(tea.MouseWheelUp))
+	}
+	if m.view.atBottom() {
+		t.Fatal("the test did not scroll back")
+	}
+	m.handle(agent.Event{Kind: agent.Answer, Text: "new output while reading"})
+	m.refresh()
+	if !m.unseen {
+		t.Fatal("new output did not mark the reader as scrolled back")
+	}
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd, Mod: tea.ModCtrl})
+	if !m.view.atBottom() {
+		t.Error("ctrl+end did not return to the live end")
+	}
+	if m.unseen {
+		t.Error("ctrl+end left the new-output marker set")
+	}
+	if got := m.input.Value(); got != "a draft being written" {
+		t.Errorf("ctrl+end changed the draft to %q", got)
+	}
+	if !m.running {
+		t.Error("ctrl+end stopped the run")
+	}
+
+	m.handle(agent.Event{Kind: agent.Answer, Text: "output after the jump"})
+	m.refresh()
+	if !m.view.atBottom() {
+		t.Error("new output did not follow the reader after ctrl+end")
+	}
+}
+
+// At the live end, ctrl+end keeps the input's own editing binding.
+func TestCtrlEndKeepsTheInputCaretBindingAtTheLiveEnd(t *testing.T) {
+	m := inputModel(40)
+	typeText(m, "one")
+	m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnd, Mod: tea.ModCtrl})
+	typeText(m, "X")
+	if got := m.input.Value(); got != "oneX" {
+		t.Errorf("ctrl+end at the live end did not move the input caret: %q", got)
+	}
+}
+
 // a pointer report scrolls or marks the session; off the session it neither types nor scrolls
 func TestAPointerReportNeverWritesIntoTheBox(t *testing.T) {
 	m := longSession(t)

@@ -4,7 +4,8 @@ The rules for changing the code are in [`AGENTS.md`](../AGENTS.md).
 
 ## Make targets
 
-`make check` is the gate (vet, gofmt, tests, lint), `make audit` reports dependency updates and known
+`make check` is the gate (vet, gofmt, tests, lint), `make modverify` verifies module checksums, and
+`make race` runs all packages with the race detector. `make audit` reports dependency updates and known
 CVEs through Trivy in Docker, `make release` cross-builds the three shipped targets into `dist/`, and
 `make install-hooks` makes git check your commit subjects and tag names.
 

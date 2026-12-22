@@ -147,6 +147,26 @@ func TestAnExecCallLosesItsCDBeforeTheToolSeesIt(t *testing.T) {
 	}
 }
 
+func TestAStringWrappedCallIsNormalizedBeforeTheToolRuns(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "note.txt"), []byte("remember me\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	a := New(nil, tools.NewRegistry(tools.NewReadFile(root, dir)), "m", Options{Root: dir}, nullSink{})
+	call := llm.ToolCall{ID: "c1", Function: llm.FunctionCall{
+		Name: "read_file", Arguments: json.RawMessage(`"{\"path\":\"note.txt\"}"`),
+	}}
+	res := a.runTool(context.Background(), call, "r1")
+	if strings.Contains(res.Text, "error:") || !strings.Contains(res.Text, "remember me") {
+		t.Errorf("a valid string-wrapped call was not executed: %q", res.Text)
+	}
+}
+
 // pictureFile writes a picture the run can read, of the right bytes rather than the right name
 func pictureFile(t *testing.T, dir, name string) {
 	t.Helper()

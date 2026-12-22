@@ -15,7 +15,12 @@ import (
 // runTool never returns an error: whatever went wrong becomes result text the model can act on
 func (a *Agent) runTool(ctx context.Context, call llm.ToolCall, id string) tools.Result {
 	name := call.Function.Name
-	args := a.normalizedArgs(name, call.Function.Arguments)
+	args, argsErr := call.Function.ArgsJSON()
+	if argsErr != nil {
+		args = call.Function.Arguments
+	} else {
+		args = a.normalizedArgs(name, args)
+	}
 	a.emit(Event{Kind: ToolStart, Tool: name, Args: string(args)})
 	if ctx.Err() != nil {
 		return a.failedTool(name, string(args), "cancelled before this tool ran")
@@ -24,9 +29,8 @@ func (a *Agent) runTool(ctx context.Context, call llm.ToolCall, id string) tools
 	if !ok {
 		return a.failedTool(name, string(args), fmt.Sprintf("unknown tool %q; available tools: %s", name, strings.Join(a.tools.Names(), ", ")))
 	}
-	// repair could not parse these arguments, so check them before any tool sees them
-	if _, err := call.Function.ArgsJSON(); err != nil {
-		return a.failedTool(name, string(args), err.Error())
+	if argsErr != nil {
+		return a.failedTool(name, string(args), argsErr.Error())
 	}
 	res, err := tools.CallOf(tool, ctx, args)
 	if err != nil {

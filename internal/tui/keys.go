@@ -87,6 +87,13 @@ func (m *model) sessionKey(key string) (tea.Cmd, bool) {
 			return nil, false // a question mark in a prompt is typed
 		}
 		m.toggleKeys()
+	case "ctrl+end":
+		// At the live end, ctrl+end remains the input's own editing binding.
+		if m.view.atBottom() && !m.unseen {
+			return nil, false
+		}
+		m.view.gotoBottom()
+		m.unseen = false
 	case "end":
 		if m.input.Value() != "" {
 			return nil, false

@@ -12,6 +12,9 @@ Six tools, in one file each. `/tools` shows what each description costs the prom
 | `plan` | the model's own checklist, kept in memory and shown beside the prompt. After six rounds of calls with a step still open and no plan call, the newest result reminds the model which step the plan is on |
 | `ask_user` | one question, with choices, answered in the box below the bar |
 
+`write_file` refuses to replace an existing file when reading its old contents fails; only a missing
+file is treated as a new one.
+
 ## Confinement
 
 Every path is project-relative and confined to `--root` through one `*os.Root`: no path walks out, no
@@ -32,4 +35,5 @@ saves it under `~/.ykode/pastes` for a day and types its `@path` into the box, w
 taken out before the ask goes. A path in an ask is yours, so it may lie outside `--root`, unlike one the
 model names. `ctrl+v` reads the clipboard with `osascript` on macOS, `wl-paste` on Wayland and `xclip`
 elsewhere; with text there, it pastes the text. A model that reads no pictures is sent none, and the
-screen says so.
+screen says so. Images larger than 16 megapixels are refused from their header before decoding, and
+PNG/JPEG selection compares the base64 payloads actually sent against the 4 MiB cap.

@@ -30,7 +30,7 @@ var keyGroups = []keyGroup{
 	{"edit", [][2]string{{"ctrl+a ctrl+e", "line start, end"},
 		{"ctrl+k", "kill the line"}, {"ctrl+w", "kill a word"}, {"ctrl+v", "paste a picture"}}},
 	{"scroll", [][2]string{{"pgup pgdn", "scroll a page"}, {"ctrl+u ctrl+d", "half a page"},
-		{"end", "back to the end"}, {"ctrl+r", "commands whole"}}},
+		{"end / ctrl+end", "jump to end"}, {"ctrl+r", "commands whole"}}},
 	{"mouse", [][2]string{{"wheel", "scroll"}, {"drag", "mark and copy"}, {"double click", "a word"},
 		{"triple click", "a row"}}},
 	{"session", [][2]string{{"esc", "stop the run"}, {"ctrl+c", "stop the run, or quit"},

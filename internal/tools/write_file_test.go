@@ -3,8 +3,38 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestAWriteDoesNotReplaceAFileWhoseOldContentsCannotBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the permission this test relies on")
+	}
+	root, dir := treeFixture(t, map[string]string{"note.txt": "original secret"})
+	name := filepath.Join(dir, "note.txt")
+	if err := os.Chmod(name, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(name, 0o600)
+
+	tool := NewWriteFile(root, dir)
+	_, err := tool.Run(context.Background(), json.RawMessage(`{"path":"note.txt","content":"replacement"}`))
+	if err == nil {
+		t.Fatal("a write proceeded after the pre-write read failed")
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "original secret" {
+		t.Errorf("the original file was lost: %q", data)
+	}
+}
 
 func TestAWriteWithNoChangeDoesNotReportAnEarlierWrite(t *testing.T) {
 	root, dir := treeFixture(t, map[string]string{"note.txt": "one\n"})

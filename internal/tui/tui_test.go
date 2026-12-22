@@ -238,6 +238,37 @@ func TestPointerBytesSentToTheProgramReachNothing(t *testing.T) {
 	}
 }
 
+func TestARunStopsWhenItsContextIsCancelled(t *testing.T) {
+	hub := NewHub()
+	a := agent.New(nil, nil, "m", agent.Options{}, hub)
+	ctx, cancel := context.WithCancel(context.Background())
+	in, keys, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	defer keys.Close()
+	screen := &lockedBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, a, hub, config.Config{}, screen, false,
+			tea.WithInput(in), tea.WithOutput(screen), tea.WithWindowSize(80, 24))
+	}()
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		keys.Close()
+		in.Close()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
+		t.Fatal("cancelling the run context did not stop the screen")
+	}
+}
+
 func TestTwoPromptsInARowBothRun(t *testing.T) {
 	server := httptest.NewServer(&stubAnswers{answers: []string{"answer one", "answer two"}})
 	defer server.Close()

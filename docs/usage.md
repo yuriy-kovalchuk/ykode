@@ -43,7 +43,8 @@ so the whole line can be copied: `ykode --continue s20261127-101010 --root /path
 | `up`, `down` | the caret in the prompt, moving it through the rows of a multi-line or wrapped ask. Past the box's top row `up` takes the caret to the ask's start, and from there, or from an empty or recalled box, walks the earlier prompts as `ctrl+p` does; `down` mirrors it. They never scroll the transcript, so scrolling cannot be taken away by what the box holds |
 | `pgup`, `pgdown`, `ctrl+u`, `ctrl+d` | scroll the transcript, by a page or half a page; the mouse wheel scrolls it too, wherever the pointer is and whatever the box holds |
 | mouse drag | mark text in the transcript and copy it on release; a double click takes a word (a path or URL whole), a triple click the row. Holding the drag above or below the transcript scrolls it. The copy leaves out the prompt's card, gutters and the session's margin, keeps a code block's tabs, and goes to the system clipboard (`wl-copy`, `xclip` or `pbcopy`) and through the terminal (OSC 52, which reaches over ssh); the footer says which took it. A click or `esc` lets the marking go. Your terminal's own shift-drag still selects as the terminal would |
-| `end` | return to the live end |
+| `end` | return to the live end when the prompt is empty |
+| `ctrl+end` | jump to the live end while scrolled back, including during a run and with text in the prompt; at the live end it keeps the input's usual end-of-input behavior |
 | `ctrl+o` | fold the plan |
 | `ctrl+r` | show every command whole under the row that cut it, line breaks kept; again to fold them back |
 | `ctrl+z` | suspend to the shell, from any screen; `fg` brings the session back as it was. A run keeps its place but a reply in flight is likely lost if the suspension outlasts `stream_idle_sec`, and a command the model started keeps running meanwhile |
