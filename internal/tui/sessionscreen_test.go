@@ -56,10 +56,11 @@ func saveConversation(t *testing.T, dir, id, root, ask string) {
 func openList(t *testing.T, m *model) string {
 	t.Helper()
 	m.input.SetValue("/sessions")
-	m.Update(enter)
+	_, cmd := m.Update(enter)
 	if m.picker == nil {
 		t.Fatal("/sessions did not open the list")
 	}
+	m.Update(cmd()) // the reading, which the screen does not wait for
 	return stripCodes(m.render())
 }
 
@@ -228,7 +229,8 @@ func TestSessionsWithNothingSavedSaysSo(t *testing.T) {
 	m := newTestModel()
 	m.cfg = config.Config{SessionDir: filepath.Join(t.TempDir(), "sessions")}
 	m.input.SetValue("/sessions")
-	m.submit()
+	_, cmd := m.submit()
+	m.Update(cmd())
 
 	if m.picker != nil {
 		t.Error("an empty folder opened an empty list")

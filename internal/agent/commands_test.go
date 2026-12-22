@@ -112,7 +112,7 @@ func TestTheThinkCommandTakesALevel(t *testing.T) {
 
 func TestCommandsThatChangeTheRunWaitForTheTurn(t *testing.T) {
 	// a settings command waits even when it only looks: the turn in flight is its answer's context
-	for _, line := range []string{"/model x", "/model", "/think off", "/reset", "/compact"} {
+	for _, line := range []string{"/model x", "/model", "/think off", "/reset", "/compact", "/login"} {
 		if CommandIsSafeDuringATurn(line) {
 			t.Errorf("%s would fight the turn in flight", line)
 		}
@@ -202,7 +202,7 @@ func TestTheCommandListIsWhatHelpAndSafetyUse(t *testing.T) {
 	}
 	// nothing the model of the list hides: every command the switch answers is in it
 	for _, name := range []string{"/help", "/usage", "/reset", "/exit", "/quit", "/compact",
-		"/ctx", "/tools", "/model", "/think"} {
+		"/ctx", "/tools", "/model", "/think", "/login"} {
 		if !hasCommand(list, name) {
 			t.Errorf("%s is not in the command list", name)
 		}

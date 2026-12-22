@@ -19,6 +19,7 @@ func settingsHome(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("YKODE_HOME", dir)
+	t.Setenv("LOCAL_LLM_API_KEY", "")
 	home.Reset()
 	t.Cleanup(home.Reset)
 	if body != "" {

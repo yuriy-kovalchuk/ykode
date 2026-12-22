@@ -2,9 +2,26 @@
 
 Precedence, lowest first: built-in defaults, `~/.ykode/settings.yaml`, the project's
 `.ykode/settings.yaml` (`/create-local-setting` makes one, and it then wins for that project), the
-variables `$LOCAL_LLM_URL` and `$LOCAL_LLM_MODEL`, then flags. A key nothing reads is refused by name
-and line at startup, so a typo fails loudly instead of being ignored. Everything ykode keeps lives under
-`$YKODE_HOME`, default `~/.ykode`.
+variables `$LOCAL_LLM_URL` and `$LOCAL_LLM_MODEL`, then flags. A settings key nothing reads is refused
+by name and line at startup, so a typo fails loudly instead of being ignored. Everything ykode keeps
+lives under `$YKODE_HOME`, default `~/.ykode`.
+
+## LiteLLM API key
+
+`/login` opens a masked prompt for a LiteLLM bearer key. ykode saves it in `$YKODE_HOME/auth.json`
+with `0600` permissions, preserving other providers' entries. It never writes the key to the project's
+`.ykode` folder or `settings.yaml`; a credential path inside that project folder is refused. The
+first-run and server settings screens also have an optional masked key field; `tab` switches between
+the server URL and that field. Only a key explicitly entered there is saved; an existing key is used
+for the server probe without being copied into the file.
+
+A key belongs to the server it was saved for (scheme, host and port), and ykode never sends it to another. A new
+address typed on the server screen is tried without the key in use; enter the key there to send it. A key
+saved before ykode kept them per server goes to any server until you switch to another one.
+
+A credential stored for the server in use takes precedence over `$LOCAL_LLM_API_KEY`, which is the fallback for CI
+or when no auth file is used. The key is sent as `Authorization: Bearer …` on model and probe requests.
+It is not a settings knob and is not shown in settings, logs, transcripts, or command environments.
 
 ## The settings screen
 
@@ -39,8 +56,10 @@ typed and checked before it is written. `r` takes any setting back to its defaul
 
 The same knobs from the command line: `--base-url`, `--model`, `--root`, `--max-turns`,
 `--max-tokens`, `--ctx` (a window that overrides what the server reports), `--thinking`, `--thinking-budget`, `--no-think`.
-Two that are not knobs: `-p TASK` answers one task on stdout and exits, which is what makes
-it scriptable, and `--continue ID` resumes a saved conversation (`last`, or enough of its id).
+The task and resume flags are not knobs: `-p TASK` answers one task on stdout and exits;
+`-p -` reads that task from stdin, `--input FILE` reads it from a file, and `--json` writes one
+structured result. `--continue ID` resumes a saved conversation (`last`, or enough of its id).
+See [Noninteractive tasks](usage.md#noninteractive-tasks) and [Saved conversations](usage.md#saved-conversations).
 
 ## Thinking
 

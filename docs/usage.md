@@ -8,6 +8,88 @@ again, at most twice per stall, because a kept one teaches the model that a turn
 Requests stay byte-stable: the system prompt and the tool list never change mid-session, and news
 about the date or the git state travels on the newest ask, so the server's prompt cache keeps hitting.
 
+## Noninteractive tasks
+
+`-p TASK` answers one task without opening the screen. `-p -` reads the task from stdin until EOF,
+preserving its newlines; `--input FILE` reads it from a file instead. These input forms cannot be
+combined with another `-p`, and empty or whitespace-only input from either form is rejected. They
+disable the screen and never consume stdin for a project-trust question.
+
+`--json` requires one of those task forms (`-p TASK`, `-p -`, or `--input FILE`). It also disables
+the screen. After a successful run, stdout contains exactly one JSON object; startup banners,
+notices, tool failures, and other diagnostics go to stderr. A failed run still exits nonzero and
+reports on stderr. For example:
+
+```sh
+printf 'what does main.go do?\n' | ykode -p - --json
+ykode --input task.txt --json
+```
+
+The result has this shape (the usage counts are summed over the model round-trips):
+
+```json
+{
+  "answer": "main.go contains the entry point.",
+  "session_id": "s20261222-101010.000",
+  "model": "qwen",
+  "root": "/home/me/project",
+  "usage": {
+    "turns": 1,
+    "prompt_tokens": 120,
+    "cached_tokens": 20,
+    "output_tokens": 8,
+    "finish_reason": "stop"
+  }
+}
+```
+
+A run that ends without an answer (cancelled, stopped for repeating itself, or no text) writes no result
+and exits with an error; so does plain `-p`. A task read from a file or stdin may be up to 16 MB.
+
+`finish_reason` is the last turn's, and is omitted when the server does not provide one. Without `--json`, the existing
+one-shot answer and banner behavior is unchanged; use `--json` when stdout must contain only the
+structured result.
+
+## Saved conversations
+
+The `sessions` subcommands are independent of the model server and operate on every conversation in
+`$YKODE_HOME/sessions`, newest first. They use the reconstructed conversation, so folds, revisions,
+removals, and other appended changes are reflected rather than exposing raw JSONL records.
+
+```text
+ykode sessions search [--json] QUERY
+ykode sessions branch [--json] SESSION_ID INDEX
+ykode sessions export [--output FILE] [SESSION_ID]
+```
+
+`search` performs a case-insensitive substring match over message content, reasoning, tool names,
+and tool arguments; system messages are skipped. Its text output is tab-separated `SESSION_ID`,
+zero-based `MESSAGE`, `ROLE`, and a short snippet. Indexes still refer to the full reconstructed
+slice, so they can be used directly by `branch`. With `--json`, it writes an array of objects with
+`session_id`, optional `root`, `message`, `role`, and `text` fields. No matches produce
+`no matches` in text mode or `[]` in JSON mode. A conversation that cannot be read is named on stderr and
+passed over, here and in an export of everything.
+
+`branch` keeps `messages[:INDEX]`: `INDEX` is zero-based and exclusive, so `0` keeps no messages and
+the reconstructed message count keeps the whole conversation. It creates a fresh, collision-free
+session ID, leaves the source untouched, and preserves the source project root. Its JSON result has
+`session_id`, `source_session_id`, optional `root`, and `index`. Resume the branch with the original
+root:
+
+```sh
+ykode --continue NEW_SESSION_ID --root /original/project
+```
+
+`export` writes one conversation when `SESSION_ID` is given, or an array of all non-empty
+conversations when it is omitted. Messages use the normal chat JSON fields (`role`, `content`,
+`tool_calls`, and so on). Output goes to stdout, or to `--output FILE` (`--output -` also means
+stdout); file exports are created or tightened to `0600`. Export refuses to overwrite a saved
+session log, including through a symlink to one; any other symlink at `FILE` is replaced, not followed.
+
+`--continue last` takes the newest conversation of this project that holds something to go on with. An empty
+one, such as a `branch` at `0` or what `/reset` leaves, is passed over and is not in `/sessions`, but
+`--continue` with its id still opens it.
+
 ## Commands
 
 | command | what it does |
@@ -21,7 +103,10 @@ about the date or the git state travels on the newest ask, so the server's promp
 | `/think [level]` | how deeply the model thinks, sent as `reasoning_effort`; the token cap is `thinking_budget` |
 | `/plan` | the checklist as the model last wrote it |
 | `/tools` | what the model may call, and what each description costs |
+| `/skills` | list the global Markdown skills without loading their bodies; see [Skills](skills.md) |
+| `/skill:name [arguments]` | load one global skill into this prompt; `/skill` or `/skill:` offers tab completion; see [Skills](skills.md) |
 | `/settings [list \| key]` | the settings screen, where every knob is changed; `list` prints every one, a key explains it |
+| `/login` | enter a masked LiteLLM API key; saves it in the user-level `$YKODE_HOME/auth.json`, never in the project |
 | `/create-local-setting` | make `.ykode/settings.yaml` for this project |
 | `/reset` | forget the conversation; the screen asks first |
 | `/exit`, `/quit` | quit |

@@ -5,6 +5,7 @@ import (
 
 	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 	"github.com/yuriy-kovalchuk/ykode/internal/session"
+	"github.com/yuriy-kovalchuk/ykode/internal/skills"
 	"github.com/yuriy-kovalchuk/ykode/internal/tools"
 )
 
@@ -29,6 +30,8 @@ type Options struct {
 	Plan             *tools.Plan  // the steps of a long task: the model writes them, a front end shows them
 	// Cards are the per-model sampling a settings file gave, so a switch does not keep old numbers
 	Cards map[string]llm.ModelCard
+
+	Skills []skills.Skill // the user's global skills, loaded only by explicit invocation
 }
 
 // KeepRecentTokens is what a fold keeps of recent work: pi's 20,000, or a fifth of a smaller window
@@ -57,6 +60,15 @@ func (a *Agent) Tune(change func(*Options)) bool {
 		return false
 	}
 	change(&a.opts)
+	return true
+}
+
+// SetAPIKey changes the bearer token used by the next request, refusing while a round-trip is in flight.
+func (a *Agent) SetAPIKey(key string) bool {
+	if a.refuseDuringATurn("changing the API key") {
+		return false
+	}
+	a.client.APIKey = key
 	return true
 }
 

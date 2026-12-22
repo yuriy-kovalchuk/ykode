@@ -18,6 +18,8 @@ type flagValues struct {
 	ThinkingCap   int
 	NoThink       bool
 	Prompt        string
+	InputFile     string
+	JSON          bool
 	Continue      string
 	Version       bool
 }
@@ -43,6 +45,8 @@ func (c *Config) applyFlags(f flagValues, set map[string]bool) {
 		"thinking":        func() { c.ThinkingLevel = f.ThinkingLevel },
 		"thinking-budget": func() { c.ThinkingBudget = f.ThinkingCap },
 		"p":               func() { c.Prompt = f.Prompt },
+		"input":           func() { c.InputFile = f.InputFile },
+		"json":            func() { c.JSON = f.JSON },
 		"continue":        func() { c.Continue = f.Continue },
 		"version":         func() { c.Version = f.Version },
 	}

@@ -20,6 +20,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("YKODE_HOME", dir)
+	// the credential fallback must not read the developer's environment
+	os.Unsetenv("LOCAL_LLM_API_KEY")
 	home.Reset()
 	code := m.Run()
 	os.RemoveAll(dir)
@@ -239,7 +241,7 @@ func TestContinueLastPicksTheNewestConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"s20260101-120000", "s20260103-090000"} {
-		if err := os.WriteFile(filepath.Join(sessions, id+".jsonl"), []byte("{}\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(sessions, id+".jsonl"), []byte(`{"role":"user","content":"hi"}`+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -406,5 +408,33 @@ func TestTheThinkingCapFlagLeavesTheLevelAlone(t *testing.T) {
 	}
 	if cfg.ThinkingLevel != "high" || cfg.ThinkingBudget != 4096 {
 		t.Errorf("level %q, cap %d: want high and 4096", cfg.ThinkingLevel, cfg.ThinkingBudget)
+	}
+}
+
+// /reset leaves an empty conversation behind, and going on with "nothing" is not what last means
+func TestContinueLastPassesOverWhatCannotBeContinued(t *testing.T) {
+	homeDir, root := tempHome(t), t.TempDir()
+	const said = `{"role":"user","content":"hi"}` + "\n"
+	for id, body := range map[string]string{
+		"s20260101-120000": `{"root":"` + root + `","format":2}` + "\n" + said,
+		"s20260102-120000": `{"root":"` + root + `","format":2}` + "\n" + said + `{"boundary":"cleared"}` + "\n",
+		"s20260103-120000": `{"root":"/another/project","format":2}` + "\n" + said,
+		"s20260104-120000": "{broken\n" + said,
+	} {
+		writeSettings(t, filepath.Join(homeDir, "sessions", id+".jsonl"), body)
+	}
+	cfg, err := Load([]string{"--root", root, "--continue", "last"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Session != "s20260101-120000" || len(cfg.Notices) != 1 {
+		t.Errorf("picked %s with notices %q", cfg.Session, cfg.Notices)
+	}
+	// a running session re-reads its settings after its conversation was cleared
+	if err := os.Remove(cfg.SessionFile); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := cfg.Reload(); err != nil || again.Session != cfg.Session {
+		t.Errorf("reload: session %q, err %v", again.Session, err)
 	}
 }

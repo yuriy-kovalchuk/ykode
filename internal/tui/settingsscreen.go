@@ -382,7 +382,7 @@ func (m *model) openSettings() {
 
 // openServer is the first row: the screen a first run starts with, over this one.
 func (m *model) openServer() {
-	m.modal = newSetup(SetupStart{BaseURL: m.cfg.BaseURL, Model: m.agent.Model(), Inside: true}, m.probe)
+	m.modal = newSetup(SetupStart{BaseURL: m.cfg.BaseURL, APIKey: string(m.cfg.APIKey), KeyServer: m.cfg.BaseURL, Model: m.agent.Model(), Inside: true}, m.probe)
 	m.modal.width = m.width
 }
 

@@ -72,8 +72,7 @@ func (m *model) createLocal() {
 	if fresh, err := m.cfg.Reload(); err == nil {
 		m.cfg = fresh
 	}
-	m.log.notice("created " + shortenHome(path) + ": /settings now changes this project only. " +
-		"Add .ykode/ to the project's .gitignore if it holds a key.")
+	m.log.notice("created " + shortenHome(path) + ": /settings now changes this project only.")
 }
 
 // noSuchSetting names the key that was asked for and lists the ones there are.
@@ -120,8 +119,32 @@ func (m *model) modalMsg(msg tea.Msg) (tea.Cmd, bool) {
 	return cmd, true
 }
 
+// useKeyOf leaves the last server's key with it and takes up the one saved for the new server, if any
+func (m *model) useKeyOf(baseURL string) error {
+	if err := config.BindStoredKey(m.cfg.BaseURL); err != nil {
+		return err
+	}
+	key, err := config.APIKeyFor(baseURL)
+	if err == nil {
+		m.cfg.APIKey = key
+	}
+	return err
+}
+
 // applyEndpoint saves the choice to this project's file and switches the running session to it
 func (m *model) applyEndpoint(res SetupResult) {
+	if res.APIKey != "" {
+		if err := config.SaveAPIKey(m.cfg.Root, res.BaseURL, res.APIKey); err != nil {
+			m.err = err.Error()
+			return
+		}
+		m.cfg.APIKey = config.Secret(res.APIKey)
+	} else if !config.SameServer(m.cfg.BaseURL, res.BaseURL) {
+		if err := m.useKeyOf(res.BaseURL); err != nil {
+			m.err = err.Error()
+			return
+		}
+	}
 	path, local, err := config.SaveEndpoint(m.cfg.Root, res.BaseURL, res.Model)
 	if err != nil {
 		m.err = err.Error()
@@ -129,6 +152,7 @@ func (m *model) applyEndpoint(res SetupResult) {
 	}
 	m.cfg.BaseURL, m.cfg.Model, m.cfg.EndpointSet = res.BaseURL, res.Model, true
 	client := llm.NewClient(res.BaseURL)
+	client.APIKey = string(m.cfg.APIKey)
 	client.Session, client.Idle = m.cfg.Session, m.cfg.StreamIdle
 	if !m.agent.SetEndpoint(client, llm.ModelInfo{ID: res.Model, CtxSize: res.CtxSize, Vision: res.Vision}, cmp.Or(m.cfg.CtxSize, res.CtxSize)) {
 		// the choice is saved either way: only switching this run over had to wait

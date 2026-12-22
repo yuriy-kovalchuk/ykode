@@ -37,6 +37,8 @@ type Client struct {
 
 	// Session names this conversation on every request, so a proxy can keep it on its prompt-cache slot
 	Session string
+	// APIKey is the optional bearer token resolved from user credentials or the environment.
+	APIKey string
 }
 
 func NewClient(baseURL string) *Client {
@@ -53,6 +55,9 @@ func (c *Client) newRequest(ctx context.Context, method, url string, body io.Rea
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
+	}
+	if c.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
 	if c.Session != "" {
 		req.Header.Set("X-Session-Id", c.Session)
@@ -287,9 +292,16 @@ func (c *Client) sendChat(ctx context.Context, payload []byte) (*http.Response, 
 	// a proxy may answer a streaming request with one JSON body, which as SSE looks like an empty reply
 	if ct := resp.Header.Get("Content-Type"); strings.HasPrefix(ct, "application/json") {
 		defer func() { _ = resp.Body.Close() }()
-		return nil, fmt.Errorf("server answered %s instead of an event stream: %s", ct, preview(quotedBody(resp)))
+		return nil, notStreamed{contentType: ct, body: quotedBody(resp)}
 	}
 	return resp, nil
+}
+
+// notStreamed is a whole answer in place of a stream: asking again would generate it all a second time
+type notStreamed struct{ contentType, body string }
+
+func (n notStreamed) Error() string {
+	return fmt.Sprintf("server answered %s instead of an event stream: %s", n.contentType, preview(n.body))
 }
 
 // chatFailure is an HTTP status plus the body the server explained it with.
@@ -362,6 +374,10 @@ func StatedPromptTokens(err error) int {
 
 // couldPassLater reports a failure where asking again is worth the wait.
 func couldPassLater(err error) bool {
+	var whole notStreamed
+	if errors.As(err, &whole) {
+		return modelIsLoading(whole.body)
+	}
 	var failure chatFailure
 	if !errors.As(err, &failure) {
 		// a refused or dropped connection: the server may be restarting or swapping a model out

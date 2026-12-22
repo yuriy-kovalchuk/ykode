@@ -225,6 +225,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pending = append(m.pending, &question{text: msg.ev.Text, options: msg.ev.Options, words: msg.reply})
 		m.refresh()
 		return m, nil
+	case sessionsFoundMsg:
+		m.sessionsFound(msg)
+		m.refresh()
+		return m, nil
 	case modelsFoundMsg:
 		// the server answered the list a bare /model opened: the box fills in where it stands
 		if s, ok := m.picker.(*modelScreen); ok {

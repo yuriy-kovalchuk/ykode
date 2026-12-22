@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,10 +30,11 @@ func main() {
 		os.Exit(2)
 	}
 	evalsDir := filepath.Join(home.Dir(), "evals") // the real home, before settings are isolated below
+	authFile := home.AuthFile()                    // likewise: isolation leaves the settings behind, not the way in
 	if !opts.useSet {
 		isolateSettings()
 	}
-	cfg, err := config.Load(ykodeArgs)
+	cfg, err := loadConfig(ykodeArgs, authFile)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "eval:", err)
 		os.Exit(2)
@@ -40,6 +42,7 @@ func main() {
 
 	ctx := context.Background()
 	client := llm.NewClient(cfg.BaseURL)
+	client.APIKey = string(cfg.APIKey)
 	client.Idle = cfg.StreamIdle
 	model, err := evalModel(ctx, client, cfg.Model)
 	if err != nil {
@@ -95,6 +98,22 @@ func main() {
 	}
 }
 
+// loadConfig is ykode's own, with the user's stored key for the server it settles on
+func loadConfig(args []string, authFile string) (config.Config, error) {
+	cfg, err := config.Load(args)
+	if err != nil {
+		return cfg, err
+	}
+	key, err := config.StoredAPIKey(authFile, cfg.BaseURL)
+	if err == nil && key != "" {
+		cfg.APIKey = key
+	}
+	return cfg, err
+}
+
+// notForEval are ykode's flags about what to ask and where the answer goes, which the tasks decide here
+var notForEval = []string{"p", "input", "json", "continue", "version"}
+
 // parseArgs takes the eval's flags out and leaves ykode's in order, so ARGS needs no -- between them
 func parseArgs(args []string) (options, []string, error) {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
@@ -110,6 +129,9 @@ func parseArgs(args []string) (options, []string, error) {
 	for i := 0; i < len(args); i++ {
 		name, _, hasValue := strings.Cut(strings.TrimLeft(args[i], "-"), "=")
 		f := fs.Lookup(name)
+		if strings.HasPrefix(args[i], "-") && slices.Contains(notForEval, name) {
+			return o, nil, fmt.Errorf("%s has no effect here: the eval brings its own tasks", args[i])
+		}
 		if f == nil || !strings.HasPrefix(args[i], "-") {
 			rest = append(rest, args[i])
 			continue

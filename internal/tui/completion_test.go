@@ -1,10 +1,15 @@
 package tui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/agent"
+	"github.com/yuriy-kovalchuk/ykode/internal/config"
+	"github.com/yuriy-kovalchuk/ykode/internal/skills"
 )
 
 // typeInto presses the keys a user would, so the list is reached through the input, not set up.
@@ -13,6 +18,67 @@ func typeInto(t *testing.T, m *model, keys string) {
 	for _, r := range keys {
 		m.Update(typedKeys(string([]rune{r})))
 	}
+}
+
+func TestTypingASkillPrefixListsLoadedSkills(t *testing.T) {
+	m := newSkillCompletionModel(
+		skills.Skill{Name: "review", Description: "Review the changes.", Body: "review body"},
+		skills.Skill{Name: "release", Description: "Run the release checklist.", Body: "release body"},
+	)
+	m.width, m.height = 100, 30
+	typeInto(t, m, "/skill")
+
+	if len(m.suggest) != 2 || m.suggest[0].Name != "/skill:release" || m.suggest[1].Name != "/skill:review" {
+		t.Fatalf("skill suggestions = %+v, want release then review", m.suggest)
+	}
+	out := stripCodes(m.render())
+	for _, want := range []string{"Run the release checklist.", "Review the changes."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the suggestion list is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "release body") || strings.Contains(out, "review body") {
+		t.Errorf("autocomplete exposed a skill body:\n%s", out)
+	}
+}
+
+func TestSkillCompletionNarrowsToTheTypedName(t *testing.T) {
+	m := newSkillCompletionModel(
+		skills.Skill{Name: "release", Description: "Run the release checklist."},
+		skills.Skill{Name: "review", Description: "Review the changes."},
+	)
+	typeInto(t, m, "/skill:rel")
+
+	if len(m.suggest) != 1 || m.suggest[0].Name != "/skill:release" {
+		t.Fatalf("skill suggestions = %+v, want only release", m.suggest)
+	}
+	if strings.Contains(stripCodes(m.render()), "/skill:review") {
+		t.Error("a skill that does not match the typed prefix is still listed")
+	}
+}
+
+func TestTabCompletesASkillAndLeavesRoomForArguments(t *testing.T) {
+	m := newSkillCompletionModel(skills.Skill{Name: "release", Description: "Run the release checklist."})
+	typeInto(t, m, "/skill")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+
+	if got := m.input.Value(); got != "/skill:release " {
+		t.Errorf("tab completed to %q, want /skill:release with room for arguments", got)
+	}
+}
+
+func TestTheSkillsCommandKeepsItsOwnCompletion(t *testing.T) {
+	m := newSkillCompletionModel(skills.Skill{Name: "release"})
+	typeInto(t, m, "/skills")
+
+	if len(m.suggest) != 1 || m.suggest[0].Name != "/skills" {
+		t.Fatalf("suggestions = %+v, want the /skills command", m.suggest)
+	}
+}
+
+func newSkillCompletionModel(catalog ...skills.Skill) *model {
+	a := agent.New(nil, nil, "test-model", agent.Options{Skills: catalog}, nil)
+	return newModel(context.Background(), a, NewHub(), config.Config{})
 }
 
 // a slash at the prompt shows what it could still become, with what each one does
@@ -160,5 +226,14 @@ func TestTheListSitsAboveThePromptWithoutHidingTheSession(t *testing.T) {
 	}
 	if session < 0 {
 		t.Errorf("the list pushed the session off the screen:\n%s", strings.Join(rows, "\n"))
+	}
+}
+
+func TestTabOnAFullSkillNameLeavesRoomForArguments(t *testing.T) {
+	m := newSkillCompletionModel(skills.Skill{Name: "release", Description: "Run the release checklist."})
+	typeInto(t, m, "/skill:release")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := m.input.Value(); got != "/skill:release " {
+		t.Errorf("tab left %q, want room for arguments", got)
 	}
 }

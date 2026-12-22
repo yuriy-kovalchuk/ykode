@@ -16,6 +16,10 @@ var (
 	textJSONCallRe  = regexp.MustCompile(`(?s)<tool_call>\s*(\{.*?\})\s*</tool_call>`)
 )
 
+// textCallRe is one whole call with the tags around it, so its contents are never read as prose
+var textCallRe = regexp.MustCompile(`(?s)<tool_call>(?:\s*<function=[^>\s]+>.*?</function>)+\s*</tool_call>|` +
+	`<function=[^>\s]+>.*?</function>|<tool_call>\s*\{.*?\}\s*</tool_call>`)
+
 // textCallCutRe also matches an unclosed tag: a half-call is not answer, and is not reported as one
 var textCallCutRe = regexp.MustCompile(`(?s)<tool_call>.*?(?:</tool_call>|$)|<function=[^>]*>.*?(?:</function>|$)`)
 
@@ -24,52 +28,60 @@ var emptyCallTagsRe = regexp.MustCompile(`(?s)<tool_call>\s*</tool_call>`)
 
 // hasTextCall asks whether the text holds a call that parses, not whether any of the markup appears
 func hasTextCall(s string) bool {
-	s = outsideCode(s)
-	return textFunctionRe.MatchString(s) || textJSONCallRe.MatchString(s)
+	calls, _ := splitCalls(s, textCallRe)
+	return len(calls) > 0
 }
 
 // codeSpanRe is what an answer sets off as code; an open fence reaches the end of the answer
 var codeSpanRe = regexp.MustCompile("(?s)```.*?(```|$)|~~~.*?(~~~|$)|`[^`]*`")
 
-const backtick = '`' // spelled once: a backtick inside a Go string literal is easy to misread
-
-// outsideCode leaves out what the answer set off as code: markup as an example is being described
-func outsideCode(s string) string {
-	if !strings.ContainsRune(s, backtick) && !strings.Contains(s, "~~~") {
-		return s // nothing is set off: the common case costs one scan
+// splitCalls parts calls from prose: whichever of a call and a code span opens first holds the other
+func splitCalls(s string, call *regexp.Regexp) (calls []string, prose string) {
+	var out strings.Builder
+	words := func(part string) { out.WriteString(emptyCallTagsRe.ReplaceAllString(part, "")) }
+	at := 0
+	for {
+		next := call.FindStringIndex(s[at:])
+		if next == nil {
+			break
+		}
+		from, to := at+next[0], at+next[1]
+		for at < from {
+			span := codeSpanRe.FindStringIndex(s[at:])
+			if span == nil || at+span[0] >= from {
+				break
+			}
+			if end := at + span[1]; inlineSpan(s[at+span[0]:]) && end > from && end < to {
+				break // a stray backtick paired with one inside the call: that quotes nothing
+			}
+			words(s[at : at+span[0]])
+			out.WriteString(s[at+span[0] : at+span[1]]) // the code itself, exactly as it was written
+			at += span[1]
+		}
+		if at > from {
+			continue // the call was quoted as an example
+		}
+		words(s[at:from])
+		calls = append(calls, s[from:to])
+		at = to
 	}
-	return codeSpanRe.ReplaceAllString(s, " ")
+	out.WriteString(s[at:])
+	return calls, out.String()
 }
+
+// inlineSpan says a code span is a backtick pair rather than a fence.
+func inlineSpan(s string) bool { return !strings.HasPrefix(s, "```") && !strings.HasPrefix(s, "~~~") }
 
 // withoutTextCalls removes the calls written as text, keeping code spans and prose as written
 func withoutTextCalls(s string) string {
-	return cutCallMarkup(s, textFunctionRe, textJSONCallRe)
+	_, prose := splitCalls(s, textCallRe)
+	return strings.TrimSpace(prose)
 }
 
 // withoutCutCalls drops the half of a call a reply out of tokens managed to write, and all after it
 func withoutCutCalls(s string) string {
-	return cutCallMarkup(s, textCallCutRe)
-}
-
-func cutCallMarkup(s string, res ...*regexp.Regexp) string {
-	cut := func(part string) string {
-		for _, re := range res {
-			part = re.ReplaceAllString(part, "")
-		}
-		return emptyCallTagsRe.ReplaceAllString(part, "")
-	}
-	if !strings.ContainsRune(s, backtick) && !strings.Contains(s, "~~~") {
-		return strings.TrimSpace(cut(s))
-	}
-	var out strings.Builder
-	at := 0
-	for _, span := range codeSpanRe.FindAllStringIndex(s, -1) {
-		out.WriteString(cut(s[at:span[0]]))
-		out.WriteString(s[span[0]:span[1]]) // the code itself, exactly as it was written
-		at = span[1]
-	}
-	out.WriteString(cut(s[at:]))
-	return strings.TrimSpace(out.String())
+	_, prose := splitCalls(s, textCallCutRe)
+	return strings.TrimSpace(prose)
 }
 
 // textCalls answers nil unless every text call names a tool this run has: half a batch is worse
@@ -77,7 +89,6 @@ func (a *Agent) textCalls(content string, turn int) []llm.ToolCall {
 	if a.tools == nil {
 		return nil
 	}
-	content = outsideCode(content) // a call quoted as an example is not a call
 	var calls []llm.ToolCall
 	add := func(name string, args json.RawMessage) bool {
 		if _, ok := a.tools.Get(name); !ok || !json.Valid(args) {
@@ -90,22 +101,24 @@ func (a *Agent) textCalls(content string, turn int) []llm.ToolCall {
 		})
 		return true
 	}
-	// <function=name><parameter=key>value</parameter></function>
-	for _, m := range textFunctionRe.FindAllStringSubmatch(content, -1) {
-		args := map[string]json.RawMessage{}
-		for _, p := range textParameterRe.FindAllStringSubmatch(m[2], -1) {
-			args[p[1]] = a.textValue(m[1], p[1], p[2])
+	written, _ := splitCalls(content, textCallRe) // a call quoted as an example is not among them
+	for _, one := range written {
+		// <tool_call>{"name": ..., "arguments": {...}}</tool_call>
+		m := textJSONCallRe.FindStringSubmatch(one)
+		if m == nil || strings.HasPrefix(one, "<function=") {
+			// <function=name><parameter=key>value</parameter></function>
+			for _, f := range textFunctionRe.FindAllStringSubmatch(one, -1) {
+				args := map[string]json.RawMessage{}
+				for _, p := range textParameterRe.FindAllStringSubmatch(f[2], -1) {
+					args[p[1]] = a.textValue(f[1], p[1], p[2])
+				}
+				raw, err := json.Marshal(args)
+				if err != nil || !add(f[1], raw) {
+					return nil
+				}
+			}
+			continue
 		}
-		raw, err := json.Marshal(args)
-		if err != nil || !add(m[1], raw) {
-			return nil
-		}
-	}
-	if len(calls) > 0 {
-		return calls
-	}
-	// <tool_call>{"name": ..., "arguments": {...}}</tool_call>
-	for _, m := range textJSONCallRe.FindAllStringSubmatch(content, -1) {
 		var call struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`

@@ -20,11 +20,21 @@ func (a *Agent) Ask(ctx context.Context, prompt string) error {
 	return a.ask(ctx, prompt)
 }
 
+// Unanswered says why the last ask ended with no answer, which a script must not take for success
+func (a *Agent) Unanswered() error { return a.stopped }
+
 func (a *Agent) ask(ctx context.Context, prompt string) error {
+	rawPrompt := prompt
+	a.stopped, a.steered, a.repeats = nil, nil, sameCalls{}
+	expanded, err := a.expandSkill(prompt)
+	if err != nil {
+		return err
+	}
+	prompt = expanded
 	a.opts.Plan.DropIfSettled() // the steps belonged to the prompt that finished them
 	a.work.started()            // what the last ask had to do says nothing about this one
 	asked := a.withEnvironment(prompt)
-	a.add(llm.Message{Role: "user", Content: asked, Attachments: a.picturesIn(prompt)})
+	a.add(llm.Message{Role: "user", Content: asked, Attachments: a.picturesIn(rawPrompt)})
 	a.task = asked // what the history holds, which is what compaction looks for
 
 	// stalls counts thinking-only replies in a row; one that is kept makes the next stall a fresh one
@@ -42,6 +52,7 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 			a.emit(Event{Kind: TurnEnd, Turn: turn})
 			a.tell("the reply kept repeating the same lines: stopped it")
 			a.note("(the reply was stopped: it kept repeating the same lines)")
+			a.stopped = errRepeating
 			return nil
 		}
 		if err != nil {
@@ -49,6 +60,7 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 			a.emit(Event{Kind: TurnEnd, Turn: turn})
 			if ctx.Err() != nil {
 				a.note("(the user cancelled this request)")
+				a.stopped = errCancelled
 				return nil
 			}
 			if a.sentNow.Swap(false) {
@@ -96,6 +108,7 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 			}
 			a.tell("the model returned no text")
 			a.note("(the model stopped after its thinking, with no call and no answer)")
+			a.stopped = errNoText
 			return nil
 		}
 		stalls = 0
@@ -104,19 +117,33 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 		if len(msg.ToolCalls) == 0 {
 			if strings.TrimSpace(msg.Content) == "" {
 				a.tell("the model returned no text")
+				a.stopped = errNoText
 			}
 			return nil
 		}
+		answered := len(a.history)
 		if cut {
 			a.failCutCalls(msg.ToolCalls)
 		} else {
 			a.runToolCalls(ctx, msg.ToolCalls)
+		}
+		if a.repeats.stuck(msg.ToolCalls, a.history[answered:]) {
+			a.tell(fmt.Sprintf("the model made the same call %d times in a row with the same result: stopped it", sameCallStop))
+			a.note("(the run was stopped: the same call kept giving the same result)")
+			a.stopped = errSameCall
+			return nil
 		}
 		if a.outOfRounds(turn) {
 			return fmt.Errorf("reached --max-turns (%d) before the model answered; send any message to carry on", a.opts.MaxTurns)
 		}
 	}
 }
+
+// what an ask that ended without an answer reports to a front end with nobody watching
+var (
+	errCancelled = errors.New("cancelled before the model answered")
+	errNoText    = errors.New("the model returned no text")
+)
 
 // recoverFromOverflow makes room after a refusal, taking the size the server named over the guess
 func (a *Agent) recoverFromOverflow(ctx context.Context, err error) {
@@ -169,7 +196,7 @@ func (a *Agent) prepareTurn(ctx context.Context, turn int) {
 	// an ask typed while this turn ran joins here, without interrupting the flight or the tools
 	for _, ask := range a.takeWaiting() {
 		a.add(ask)
-		a.task = ask.Content
+		a.steered = append(a.steered, ask.Content) // beside the ask it steers, never in its place
 		a.emit(Event{Kind: Steered, Turn: turn, Text: ask.Content})
 	}
 	// a fold reads results at their full length so it goes first; what it cannot fold is shed whole
@@ -190,6 +217,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (llm.Message, str
 	a.inFlight(cancel)
 	defer a.inFlight(nil)
 	answer, looping := newLineRepeats(), false
+	calls := map[int]*callRepeats{} // one watch per call: pieces of two calls are not one text
 	stopwatch := newPace(time.Now, a.meter.bytesPerTok)
 	var shown callHider // a call written as text is not drawn as part of the answer
 	turn, err := a.client.ChatStream(ctx, req, func(d llm.Delta) {
@@ -217,7 +245,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (llm.Message, str
 			a.emit(Event{Kind: Progress, Stats: Stats{DecodeTokSec: decode, OutputTokens: int(stopwatch.total), Estimated: true}})
 		}
 		// thinking is not watched: its budget already ends it, and drafting code in it repeats lines honestly
-		if !looping && answer.add(d.Content) {
+		if !looping && (answer.add(d.Content) || callLoops(calls, d.Call)) {
 			looping = true
 			cancel() // the rest of this reply would be more of the same, for as long as the window lasts
 		}
@@ -249,6 +277,7 @@ func (a *Agent) chat(ctx context.Context, req llm.ChatRequest) (llm.Message, str
 			stats.OutputTokens = tokens
 		}
 	}
+	a.noticeLostCache(stats)
 	a.meter.observe(stats, a.sendingBytes())
 	if r := a.meter.bytesPerTok; r != defaultBytesPerTok && (r < a.savedRatio*0.98 || r > a.savedRatio*1.02) {
 		a.savedRatio = r

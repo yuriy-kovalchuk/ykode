@@ -198,3 +198,14 @@ func TestAnAnswerThatIsNotAChangeIsNotDrawnAsOne(t *testing.T) {
 		t.Error("an edit's change is not recognised")
 	}
 }
+
+// the rows are painted with codes worked out once, and must be what the style itself would draw
+func TestRowInkDrawsWhatTheStyleDraws(t *testing.T) {
+	for _, style := range []lipgloss.Style{diffSurface.add, diffSurface.del, diffSurface.addWord, diffSurface.delWord, lipgloss.NewStyle()} {
+		for _, text := range []string{"", "x", "12 + a := `b`  ", "текст 日本"} {
+			if got, want := inkOf(style).lay(text), style.Render(text); got != want {
+				t.Errorf("lay(%q) = %q, want %q", text, got, want)
+			}
+		}
+	}
+}

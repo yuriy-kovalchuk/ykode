@@ -41,6 +41,8 @@ make install                     # bin/ykode into ~/.local/bin
 llama-server --jinja --host 127.0.0.1 --port 8080 -m model.gguf &
 ykode                            # asks for the server on a first run
 ykode -p "what does main.go do?" # one task on stdout, no screen
+printf 'what does main.go do?\n' | ykode -p - --json
+ykode sessions search "main.go"  # search saved conversations
 ykode --continue last            # pick the last conversation up again
 ```
 
@@ -55,14 +57,16 @@ changes everything else, `/help` lists the commands and `?` lists the keys.
 | [Installing](docs/install.md) | building from source, release binaries and checking their signatures, the server's flags |
 | [Settings](docs/settings.md) | where settings come from, every setting, the flags, the server's cache across runs, themes |
 | [Tools](docs/tools.md) | the six tools, how files and commands are confined, pictures |
+| [Skills](docs/skills.md) | global Markdown skills and explicit `/skill:name` loading |
 | [Commands and keys](docs/usage.md) | how a turn runs, every slash command and every key |
 | [Developing](docs/development.md) | make targets, evals, releasing |
 | [Changelog](CHANGELOG.md) | what changed, release by release |
 
 ## Deliberately not here
 
-- **No cloud provider and no auth token.** No request carries an `Authorization` header, and no key is
-  read from a flag, a variable or a file.
+- **No cloud provider or account.** A local OpenAI-compatible server can still require a bearer key:
+  `/login` saves it in the user-level `$YKODE_HOME/auth.json` with `0600` permissions, and
+  `$LOCAL_LLM_API_KEY` is the environment fallback. The key is never written to project settings.
 - **No plugins and no MCP.** The callable tools are the six in [Tools](docs/tools.md).
 - **No OS sandbox.** The file tools stay inside `--root`, but `exec_command` reaches whatever your
   permissions reach, including the network, so the confinement is not a security boundary. To fence

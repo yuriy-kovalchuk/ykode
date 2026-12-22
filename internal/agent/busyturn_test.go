@@ -70,6 +70,9 @@ func TestAChangeBetweenTurnsRefusesWhileOneRuns(t *testing.T) {
 	if a.SetThinkingLevel("off") {
 		t.Error("changing the thinking level was accepted while a turn ran")
 	}
+	if a.SetAPIKey("sk-during-turn") {
+		t.Error("changing the API key was accepted while a turn ran")
+	}
 	if a.Tune(func(o *Options) { o.MaxTurns = 1 }) {
 		t.Error("changing an option was accepted while a turn ran")
 	}
@@ -98,6 +101,12 @@ func TestAChangeBetweenTurnsRefusesWhileOneRuns(t *testing.T) {
 	}
 	if !a.Tune(func(o *Options) { o.MaxTurns = 3 }) {
 		t.Error("changing an option was refused between turns")
+	}
+	if !a.SetAPIKey("sk-between-turns") {
+		t.Error("changing the API key was refused between turns")
+	}
+	if a.client.APIKey != "sk-between-turns" {
+		t.Error("the accepted API key did not reach the next request's client")
 	}
 }
 

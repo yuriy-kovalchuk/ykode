@@ -580,3 +580,48 @@ func TestAFileFromAFutureFormatIsRefusedRatherThanGuessedAt(t *testing.T) {
 		t.Errorf("an older file failed to resume: %v %v", back, err)
 	}
 }
+
+// a run killed mid-write leaves half a line; the next run's first line must not be glued to it
+func TestAResumeAfterATornLineStaysReadable(t *testing.T) {
+	for name, tail := range map[string]string{"half a line": `{"role":"assis`, "a lost newline": `{"role":"assistant","content":"whole"}`} {
+		dir := t.TempDir()
+		log := New(dir, "s1", "/p")
+		if err := log.Append(llm.Message{Role: "user", Content: "first"}); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(log.Path(), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(tail); err != nil {
+			t.Fatal(err)
+		}
+		_ = f.Close()
+		before, err := Load(log.Path(), "/p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := New(dir, "s1", "/p").Append(llm.Message{Role: "user", Content: "after"}); err != nil {
+			t.Fatal(err)
+		}
+		after, err := Load(log.Path(), "/p")
+		if err != nil || len(after) != len(before)+1 || after[len(after)-1].Content != "after" {
+			t.Errorf("%s: %d messages before, %d after, err %v", name, len(before), len(after), err)
+		}
+	}
+}
+
+func TestALogThatIsNotAConversationIsRefused(t *testing.T) {
+	for name, body := range map[string]string{
+		"a newer format with no root": `{"format":99}` + "\n",
+		"an object with no role":      `{"role":"user","content":"hi"}` + "\n{}\n",
+	} {
+		path := filepath.Join(t.TempDir(), "s1.jsonl")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Load(path, ""); err == nil {
+			t.Errorf("%s was read as %+v", name, got)
+		}
+	}
+}

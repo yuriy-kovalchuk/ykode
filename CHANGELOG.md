@@ -9,6 +9,21 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Added
 
+- **Global Markdown skills can be loaded on demand.** Skills live only in `$YKODE_HOME/skills`;
+  `/skills` lists them, `/skill` or `/skill:` autocompletes their names, and `/skill:name [arguments]`
+  loads one into the current prompt without changing the system prompt or adding project-local skill
+  storage.
+- **LiteLLM API keys can be entered in the UI.** `/login` and the optional field on the server setup
+  screen use a masked prompt and save explicitly entered keys in the user-level `$YKODE_HOME/auth.json`
+  with `0600` permissions, never in the project's `.ykode` folder. A stored key takes precedence over
+  the `$LOCAL_LLM_API_KEY` environment fallback.
+- **Saved conversations can be searched, branched and exported.** `ykode sessions search` finds text
+  across saved conversations; `branch` copies an exclusive message prefix into a new resumable session
+  without changing its source or project root; `export` writes one conversation or all non-empty
+  conversations as JSON, to stdout or a `0600` output file.
+- **One-shot tasks accept stdin and files, with structured JSON output.** `-p -` reads a task from
+  stdin, `--input FILE` reads it from a file, and `--json` writes one result object to stdout while
+  diagnostics stay on stderr.
 - **`ctrl+end` jumps to the live end while reading older chat.** It works during a run and with text
   in the prompt, and subsequent output follows the reader again. At the live end it keeps the input's
   usual `ctrl+end` editing behavior.
@@ -21,6 +36,18 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Changed
 
+- **A saved API key belongs to its server.** `/login` and the server screen keep a key per server, and one
+  is never sent to another: a new address is tried without it, and the screen says so. A key saved by an earlier
+  version still goes to any server until you switch servers, which ties it to the one you were using.
+- **A call that repeats the same lines without end is stopped**, and so is a run that makes the same call with
+  the same result 20 times in a row.
+- **ykode says when a server lost its cache**: once per run, when most of a prompt that only grew was read again.
+- **`/sessions` opens at once** and fills in when the conversations are read, and resizing a session full of
+  edits redraws about three times faster.
+
+- **JSON one-shot startup banners and diagnostics use stderr.** Structured output remains the only
+  task object on stdout, so piping or redirecting a JSON run no longer captures banners; plain
+  one-shot output keeps its existing behavior.
 - **The arrow keys no longer scroll the transcript, and scrolling no longer depends on the box.** The arrows
   belonged to the transcript only while the prompt held one line, so a multi-line ask took the scroll keys
   away — and at the box's first or last line they did nothing at all. Now the arrows are always the caret's:
@@ -33,6 +60,32 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
   as its own event and scrolls the transcript.
 
 ### Fixed
+
+- **A tool call written as text keeps its backticks.** `` `go build` `` inside such a call was cut out before
+  the call ran, so files and commands lost words; only a call that is itself quoted is an example now.
+- **A conversation whose last line was cut short can be continued more than once.** The next line was glued
+  to the broken one, and the following resume refused the file. `sessions search` and an export of everything
+  now pass over a damaged conversation and name it on stderr instead of failing.
+- **Tool-call arguments go to the server as a string**, as the API defines them; servers such as vLLM refused
+  the object ykode sent once a conversation held a call.
+- **`-p` and `--json` runs that end without an answer exit with an error**: cancelled, stopped for repeating
+  itself, or no text. They exited 0.
+- **`--continue last` picks the newest conversation this project can go on with**, passing over empty ones
+  (`/reset` leaves one), other projects' and ones it cannot read. A log from a newer ykode is refused even
+  when it names no project, and so is a line that is not a message.
+- **Runs started at the same moment get their own conversation.** Two could share an id and mix their logs.
+- **An ask typed mid-run no longer takes the original ask's protection** when the conversation is folded or cut.
+- **A fold sends the pictures too**, so the summary sees them and the server's cache still matches.
+- **`read_file` says when it cut a long line**, and stops suggesting a larger limit at the maximum.
+- **The git state no longer reads "clean" when `git status` failed**, and a repository with no commit is one.
+- **`exec_command` says a leftover background process is still running**; it said it was killed.
+- **A server that answers with plain JSON instead of a stream is asked once**, not twice.
+- **`tab` on a full skill name adds the space for its arguments**, and a linked `SKILL.md` is skipped with a
+  warning instead of hiding every skill below it.
+- **`finish_reason` in `--json` is the last turn's own**, not one left from an earlier turn.
+- **`make eval` uses the stored API key**, and refuses flags it would ignore, such as `--json` and `-p`.
+- **An export replaces a link at its destination** instead of writing through it, and a task read from a file
+  or stdin is limited to 16 MB.
 
 - **The context maximum now comes from `max_input_tokens`.** Routers can list several models and annotate
   only the loaded one; ignoring that field left startup and `--continue` showing just the current count.

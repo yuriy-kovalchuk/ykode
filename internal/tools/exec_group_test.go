@@ -59,3 +59,19 @@ func TestACommandAsksForItsOwnProcessGroup(t *testing.T) {
 		t.Errorf("SysProcAttr = %+v, want Setpgid set so children are taken down with the command", cmd.SysProcAttr)
 	}
 }
+
+// a server left running in the background is alive, so the note must not say it was killed
+func TestALeftoverBackgroundProcessIsNotCalledKilled(t *testing.T) {
+	out, err := NewExec(t.TempDir()).Run(context.Background(), json.RawMessage(`{"command":"sleep 30 & echo $!"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.SplitN(out, "\n", 2)[0])
+	if err != nil {
+		t.Fatalf("no pid in %q", out)
+	}
+	defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
+	if syscall.Kill(pid, 0) != nil || strings.Contains(out, "killed") || !strings.Contains(out, "still running") {
+		t.Errorf("the process is alive and the model was told:\n%s", out)
+	}
+}

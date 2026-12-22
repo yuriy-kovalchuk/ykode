@@ -30,7 +30,8 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	m.histIdx, m.unsent = len(m.history), ""
 	text := m.pastes.expand(shown)
 
-	if strings.HasPrefix(text, "/") {
+	// a skill invocation is a prompt, not a built-in command: it can be steered like any other ask
+	if strings.HasPrefix(text, "/") && !strings.HasPrefix(text, "/skill:") {
 		name, rest, _ := strings.Cut(text, " ")
 		if m.running && (name == "/exit" || name == "/quit") {
 			m.cancelRun() // leaving cancels the turn rather than racing it
@@ -51,6 +52,15 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 			m.refresh()
 			return m, nil
 		}
+		if name == "/login" {
+			if strings.TrimSpace(text) == "/login" {
+				m.openLogin()
+			} else {
+				m.log.output("usage: /login")
+			}
+			m.refresh()
+			return m, nil
+		}
 		if name == "/settings" {
 			// the screen answers this: it writes the settings file, and a bare /settings opens the first screen
 			if strings.TrimSpace(text) == "/settings" {
@@ -63,9 +73,9 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 		}
 		if name == "/sessions" {
 			// the screen answers this too: its list swaps in a saved conversation, so the gate above holds it
-			m.openSessions()
+			cmd := m.openSessions()
 			m.refresh()
-			return m, nil
+			return m, cmd
 		}
 		if name == "/ctx" || name == "/usage" {
 			// the screen reads these itself: figures in a box, the window's fullness shown as a bar

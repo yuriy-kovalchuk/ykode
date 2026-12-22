@@ -17,6 +17,7 @@ import (
 	"github.com/yuriy-kovalchuk/ykode/internal/home"
 	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 	"github.com/yuriy-kovalchuk/ykode/internal/session"
+	"github.com/yuriy-kovalchuk/ykode/internal/skills"
 	"github.com/yuriy-kovalchuk/ykode/internal/tools"
 	"github.com/yuriy-kovalchuk/ykode/internal/tui"
 )
@@ -25,14 +26,21 @@ const startupProbeTimeout = 10 * time.Second
 
 // Run is one ykode invocation, args without the program name: settings, the server, the tools and agent, then a front end.
 func Run(args []string, version string) error {
+	if len(args) > 0 && args[0] == "sessions" {
+		return runSessionCommand(args[1:], os.Stdout, os.Stderr)
+	}
 	cfg, done, err := startupConfig(args, version)
 	if done || err != nil {
+		return err
+	}
+	cfg, err = resolveScriptInput(cfg, os.Stdin)
+	if err != nil {
 		return err
 	}
 	// piped in or out, a screen has nowhere to draw
 	cfg.TUI = cfg.TUI && cli.IsTerminal(os.Stdin) && cli.IsTerminal(os.Stdout)
 	if !cfg.TUI && cfg.Prompt == "" {
-		return errors.New("ykode needs a terminal; use -p TASK to answer one task without one")
+		return errors.New("ykode needs a terminal; use -p TASK, -p -, or --input FILE to answer one task without one")
 	}
 	// the built-in localhost default is a guess: ask, rather than fail with "cannot reach server"
 	if cfg.TUI && !cfg.EndpointSet {
@@ -42,6 +50,21 @@ func Run(args []string, version string) error {
 	}
 	// a first run gets its directory and its settings file; everything left there ages out
 	PrepareHome(cfg)
+	if !cfg.TUI {
+		for _, note := range cfg.Notices { // the screen shows its own
+			fmt.Fprintln(os.Stderr, "ykode:", note)
+		}
+	}
+	if cfg.Continue == "" {
+		// taken before the server hears it: two runs started together must not share a log
+		id, err := session.Reserve(cfg.SessionDir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "ykode:", err)
+		} else {
+			cfg.Session, cfg.SessionFile = id, session.New(cfg.SessionDir, id, cfg.Root).Path()
+			defer session.Release(cfg.SessionDir, id)
+		}
+	}
 	client, model, ctxSize, note, err := connect(cfg)
 	if err != nil && cfg.TUI {
 		// the server went away or was never right: offer to fix it instead of exiting
@@ -68,8 +91,13 @@ func Run(args []string, version string) error {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ykode:", err, "- continuing without them")
 	}
+	skillCatalog := skills.Load(home.Dir())
+	for _, warning := range skillCatalog.Warnings {
+		fmt.Fprintln(os.Stderr, "ykode: skill:", warning)
+	}
 	toolOpts, agentOpts := Options(cfg, model.ID, ctxSize)
 	agentOpts.Instructions = instructions
+	agentOpts.Skills = skillCatalog.Skills
 	agentOpts.Session = session.New(cfg.SessionDir, cfg.Session, cfg.Root)
 	agentOpts.Vision = model.Vision // what this server's model takes as input, from the server itself
 
@@ -132,7 +160,8 @@ func startupConfig(args []string, version string) (config.Config, bool, error) {
 		return cfg, true, nil
 	}
 	// a project's settings file goes only so far on its own: say what it wanted, and ask
-	trusted, err := cli.ReportHeld(cfg, os.Stdin, cfg.Prompt == "" && cli.IsTerminal(os.Stdin), os.Stderr)
+	scriptInput := cfg.Prompt != "" || cfg.InputFile != "" || cfg.JSON
+	trusted, err := cli.ReportHeld(cfg, os.Stdin, !scriptInput && cli.IsTerminal(os.Stdin), os.Stderr)
 	if err != nil || !trusted {
 		return cfg, err != nil, err
 	}
@@ -142,9 +171,27 @@ func startupConfig(args []string, version string) (config.Config, bool, error) {
 
 // askForServer saves the choice to this project's settings file; a flag or environment value still wins
 func askForServer(cfg config.Config, problem string) (config.Config, error) {
-	res, err := tui.Setup(context.Background(), tui.SetupStart{BaseURL: cfg.BaseURL, Problem: problem, Theme: cfg.Theme})
+	keyServer := ""
+	if cfg.EndpointSet {
+		keyServer = cfg.BaseURL // the built-in default is a guess, so no key belongs to it
+	}
+	res, err := tui.Setup(context.Background(), tui.SetupStart{KeyServer: keyServer, BaseURL: cfg.BaseURL, APIKey: string(cfg.APIKey), Problem: problem, Theme: cfg.Theme})
 	if err != nil {
 		return cfg, err
+	}
+	if res.APIKey != "" {
+		if err := config.SaveAPIKey(cfg.Root, res.BaseURL, res.APIKey); err != nil {
+			return cfg, err
+		}
+		cfg.APIKey = config.Secret(res.APIKey)
+		fmt.Fprintf(os.Stderr, "ykode: saved API key to %s\n", home.AuthFile())
+	} else if cfg.EndpointSet && !config.SameServer(cfg.BaseURL, res.BaseURL) {
+		if err := config.BindStoredKey(cfg.BaseURL); err != nil {
+			return cfg, err
+		}
+		if cfg.APIKey, err = config.APIKeyFor(res.BaseURL); err != nil {
+			return cfg, err
+		}
 	}
 	path, local, err := config.SaveEndpoint(cfg.Root, res.BaseURL, res.Model)
 	if err != nil {
@@ -162,6 +209,7 @@ func askForServer(cfg config.Config, problem string) (config.Config, error) {
 // connect finds the model and its window, printing what was decided for the user without being asked
 func connect(cfg config.Config) (*llm.Client, llm.ModelInfo, int, string, error) {
 	client := llm.NewClient(cfg.BaseURL)
+	client.APIKey = string(cfg.APIKey)
 	client.Session = cfg.Session // so a proxy keeps one conversation on the slot holding its cache
 	client.Idle = cfg.StreamIdle
 	probeCtx, cancelProbe := context.WithTimeout(context.Background(), startupProbeTimeout)
@@ -177,7 +225,11 @@ func connect(cfg config.Config) (*llm.Client, llm.ModelInfo, int, string, error)
 		if note != "" {
 			fmt.Fprintln(os.Stderr, "ykode:", note)
 		}
-		fmt.Printf("model: %s\nroot:  %s\nctx:   %s\n\n", model.ID, cfg.Root, describeCtx(ctxSize))
+		if cfg.JSON {
+			fmt.Fprintf(os.Stderr, "model: %s\nroot:  %s\nctx:   %s\n\n", model.ID, cfg.Root, describeCtx(ctxSize))
+		} else {
+			fmt.Printf("model: %s\nroot:  %s\nctx:   %s\n\n", model.ID, cfg.Root, describeCtx(ctxSize))
+		}
 	}
 	return client, model, ctxSize, note, nil
 }

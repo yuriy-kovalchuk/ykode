@@ -15,6 +15,9 @@ Six tools, in one file each. `/tools` shows what each description costs the prom
 `write_file` refuses to replace an existing file when reading its old contents fails; only a missing
 file is treated as a new one.
 
+A line too long for the result budget is shown up to the cut, with a note saying how much is missing. A process a
+command leaves running in the background keeps running; the note says so when it still holds the output.
+
 ## Confinement
 
 Every path is project-relative and confined to `--root` through one `*os.Root`: no path walks out, no

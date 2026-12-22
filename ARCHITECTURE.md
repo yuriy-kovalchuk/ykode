@@ -48,6 +48,7 @@ flowchart TB
   TOOLS["internal/tools<br/>read, write, edit, exec, plan, ask_user"]
   LLM["internal/llm<br/>/v1/chat/completions over net/http + SSE"]
   SESSION["internal/session<br/>the conversation on disk"]
+  SKILLS["internal/skills<br/>global Markdown skills"]
   CONFIG["internal/config<br/>settings: built-ins, file, env, flags"]
   THEME["internal/theme<br/>palettes as names and hex"]
   SUPPORT["internal/home · internal/size · internal/images"]
@@ -58,12 +59,14 @@ flowchart TB
   APP --> CLI
   APP --> CONFIG
   APP --> SESSION
+  APP --> SKILLS
   APP --> TOOLS
   APP --> AGENT
   APP --> LLM
   AGENT --> TOOLS
   AGENT --> LLM
   AGENT --> SESSION
+  AGENT --> SKILLS
   CONFIG --> THEME
   TUI --> THEME
   TUI --> CONFIG
@@ -87,6 +90,7 @@ never import a front end; `theme` imports nothing of ykode.
 | `internal/tools` | the callable surface, each tool in its own file |
 | `internal/llm` | request shapes, SSE stream, timings |
 | `internal/session` | the conversation as an append-only log |
+| `internal/skills` | global Markdown skill discovery and explicit expansion |
 | `internal/tui` | the screen: transcript, overlays, input, status |
 | `internal/cli` | the front end with no screen |
 | `internal/images` | a picture shrunk and encoded for a vision encoder |
@@ -125,6 +129,7 @@ sequenceDiagram
   Note over L: one model listed, so also GET /props:<br/>a slot's real window and modalities
   A->>A: os.OpenRoot(cfg.Root): one handle, held for the run
   A->>A: LoadInstructions: AGENTS.md / CLAUDE.md, capped by the window
+  A->>A: skills.Load($YKODE_HOME/skills): global catalog, cached bodies
   A->>G: agent.New(client, tools.BuiltIn(root…), model, opts, front.View)
   G->>G: registry.Without(tools.disabled) and the prompt's lines about them
   G->>G: prompt = system + instructions + environment (built once)
@@ -217,6 +222,9 @@ Three rules live in that one function:
 ## 5. The turn loop
 
 This is the heart. `agent.ask` (`agent/turn.go`) runs round-trips until the model answers in text.
+An explicit `/skill:name` prompt is expanded from the global catalog before the user message is appended;
+ordinary prompts and the system prompt do not change (`internal/skills/expand.go`,
+`internal/agent/skills.go`).
 
 ```mermaid
 flowchart TD
@@ -467,6 +475,7 @@ flowchart TD
 
 Two repairs keep a malformed reply from breaking the next request. `repair` (`repair.go`) patches a
 reply as it arrives: a missing role or call id, and arguments sent as an object instead of a string.
+Requests always carry arguments as a string, spelled the same way live and after a resume (`llm/types.go`).
 `sanitizeHistory` (`budget.go`) runs before every request: it replaces invalid JSON in a stored call's
 arguments with `{}` and adds a `neverRan` tool reply for every call that has none — a missing reply
 fails the whole request on most servers.

@@ -183,3 +183,31 @@ func TestAnAskSentNowStopsTheReplyAndGoesAtOnce(t *testing.T) {
 		t.Errorf("the ask ended on %q, want the answer to the request sent again", last.Content)
 	}
 }
+
+// an ask typed mid-run steers the job; it does not make the job itself the first thing to go
+func TestASteeredAskDoesNotUnprotectTheOriginal(t *testing.T) {
+	a := New(nil, nil, "m", Options{}, &captureSink{})
+	a.task, a.steered = "the original job", []string{"and mind the tests"}
+	a.add(llm.Message{Role: "user", Content: "an ask answered long ago"})
+	a.add(llm.Message{Role: "user", Content: a.task})
+	for _, id := range []string{"c1", "c2", "c3"} {
+		if id == "c2" {
+			a.add(llm.Message{Role: "user", Content: a.steered[0]})
+		}
+		a.add(llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: id, Type: "function",
+			Function: llm.FunctionCall{Name: "read_file", Arguments: []byte(`{}`)}}}})
+		a.add(llm.Message{Role: "tool", ToolCallID: id, Content: "x"})
+	}
+	if start, asks := a.compactCut(true); len(asks) != 2 || a.history[asks[0]].Content != a.task || start <= asks[1] {
+		t.Errorf("a fold keeps the asks at %v before %d, want both", asks, start)
+	}
+	for a.dropOldestUnit() != nil {
+	}
+	left := map[string]bool{}
+	for _, m := range a.history {
+		left[m.Content] = true
+	}
+	if !left["the original job"] || !left["and mind the tests"] || left["an ask answered long ago"] {
+		t.Errorf("what was left after dropping: %v", left)
+	}
+}

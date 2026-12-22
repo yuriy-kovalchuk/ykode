@@ -211,3 +211,20 @@ func TestOneHugeFirstLineShowsItsHead(t *testing.T) {
 		t.Errorf("the huge first line was not cut to the budget:\n%s", out)
 	}
 }
+
+func TestALineCutShortSaysSo(t *testing.T) {
+	out := runTool(t, readToolFixture(t, strings.Repeat("z", 50000)), `{"path":"f.txt"}`)
+	if !strings.Contains(out, "[line 1 is cut:") || !strings.Contains(out, "of its 50000 bytes shown") {
+		t.Errorf("a cut line reads as a whole one:\n%s", out[max(len(out)-200, 0):])
+	}
+	if len(out) > defaultResultBytes {
+		t.Errorf("result is %d bytes, over the %d byte cap", len(out), defaultResultBytes)
+	}
+}
+
+func TestAReadAtTheLargestLimitDoesNotSuggestALargerOne(t *testing.T) {
+	out := runTool(t, readToolFixture(t, strings.Repeat("a\n", maxReadLimit+5)), `{"path":"f.txt","limit":2000}`)
+	if strings.Contains(out, "pass a larger limit") || !strings.Contains(out, "is the most one read gives") {
+		t.Errorf("marker wrong:\n%s", out[max(len(out)-200, 0):])
+	}
+}

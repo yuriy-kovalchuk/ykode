@@ -1,9 +1,38 @@
 package app
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/yuriy-kovalchuk/ykode/internal/config"
 )
+
+func TestConnectSendsTheEnvironmentAPIKey(t *testing.T) {
+	const key = "sk-test"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"m"},{"id":"other"}]}`))
+	}))
+	defer srv.Close()
+	_, root := scratchHome(t)
+	t.Setenv("LOCAL_LLM_API_KEY", key)
+	cfg, err := config.Load([]string{"--root", root, "--base-url", srv.URL + "/v1", "--model", "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := connect(cfg); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // leaving says what was saved and how to come back for it
 func TestLeavingNamesTheConversationItSaved(t *testing.T) {

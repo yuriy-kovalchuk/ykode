@@ -17,34 +17,53 @@ type sessionsScreen struct {
 	root          string // which project's conversations this run may take over
 	current       string // the conversation this run is in, so the marks do not lie after a switch
 	now           time.Time
+	waiting       bool                  // the saved conversations are still being read
 	take          func(id string) error // what the run does with a chosen conversation: continue it
 }
 
 // sessionLimit is how many conversations the list reads, newest first; --continue takes an id
 const sessionLimit = 100
 
-// openSessions shows the saved conversations, reading the list once as the screen opens
-func (m *model) openSessions() {
-	list, err := session.Describe(m.cfg.SessionDir, sessionLimit)
-	if err != nil {
-		m.log.notice("sessions: " + err.Error())
-		return
+// sessionsFoundMsg is the saved conversations, read beside the screen: a hundred long ones take a second
+type sessionsFoundMsg struct {
+	list []session.Conversation
+	err  error
+}
+
+// openSessions puts an empty list on the screen and returns what reads the saved conversations
+func (m *model) openSessions() tea.Cmd {
+	m.picker = &sessionsScreen{
+		chooser: newChooser("sessions", fmt.Sprintf("conversations in %s", shortenHome(m.cfg.SessionDir)),
+			"enter continues it here · type to narrow · ↑/↓ moves · esc closes"),
+		root:    m.cfg.Root,
+		current: m.cfg.Session,
+		waiting: true,
+		take:    m.continueWith,
 	}
-	if len(list) == 0 {
+	dir := m.cfg.SessionDir
+	return func() tea.Msg {
+		list, err := session.Describe(dir, sessionLimit)
+		return sessionsFoundMsg{list: list, err: err}
+	}
+}
+
+// sessionsFound fills the list where it stands, or closes it with the reason there is none
+func (m *model) sessionsFound(msg sessionsFoundMsg) {
+	s, open := m.picker.(*sessionsScreen)
+	if !open {
+		return // esc closed it before the reading ended
+	}
+	if msg.err != nil || len(msg.list) == 0 {
+		m.picker = nil
+		if msg.err != nil {
+			m.log.notice("sessions: " + msg.err.Error())
+			return
+		}
 		m.log.notice("nothing saved yet for this project: a conversation starts being saved at its first message")
 		return
 	}
-	s := &sessionsScreen{
-		chooser: newChooser("sessions", fmt.Sprintf("conversations in %s", shortenHome(m.cfg.SessionDir)),
-			"enter continues it here · type to narrow · ↑/↓ moves · esc closes"),
-		conversations: list,
-		root:          m.cfg.Root,
-		current:       m.cfg.Session,
-		now:           time.Now(),
-		take:          m.continueWith,
-	}
+	s.conversations, s.now, s.waiting = msg.list, time.Now(), false
 	s.load(s.sessionRows())
-	m.picker = s
 }
 
 // keys is the list's, with this screen's choice in it.
@@ -96,6 +115,9 @@ func (s *sessionsScreen) sessionHead(c session.Conversation) string {
 
 // sessionDetail is the cursor's conversation: its id, when and where written, and its first ask
 func (s *sessionsScreen) sessionDetail(id string) []string {
+	if s.waiting {
+		return []string{"reading the saved conversations…"}
+	}
 	c := s.conversation(id)
 	if c.ID == "" {
 		return nil
