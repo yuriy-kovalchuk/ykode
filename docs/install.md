@@ -25,7 +25,7 @@ The [Releases](https://github.com/yuriy-kovalchuk/ykode/releases) page has binar
 `f` to its name:
 
 ```sh
-f=ykode-linux-amd64-v0.1.2
+f=ykode-linux-amd64-v0.1.5
 cosign verify-blob "$f" --bundle "$f.sigstore.json" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/yuriy-kovalchuk/ykode/\.github/workflows/cd\.yml@refs/tags/v'
