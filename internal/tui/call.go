@@ -63,8 +63,8 @@ func noteFor(tool, args, result string, failed bool, root string) string {
 		return screenRow(what+" · "+screenRow(how, execNoteTail), noticeChars)
 	case tool == "plan" && what != "":
 		return what // how far the plan got and what it is on now: the pinned panel has the steps
-	case said == "":
-		return what
+	case said == "", tool == "read_earlier" && what != "":
+		return what // a look back opens with the same words each time, so the row says what it looked for
 	case tool == "read_file" || tool == "edit_file" || tool == "write_file":
 		// the tool's own sentence names the file it touched; when it did not, the row says it
 		if file := namedFile(args, root); file != "" && !strings.Contains(said, file) {

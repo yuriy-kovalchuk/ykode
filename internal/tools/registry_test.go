@@ -78,7 +78,7 @@ func TestARegistryWithoutAToolKeepsTheOthersInOrder(t *testing.T) {
 // the names a setting may switch off are every tool a run can offer, ask_user included
 func TestTheToolNamesAreEveryToolOnOffer(t *testing.T) {
 	root, dir := setup(t)
-	offered := append(BuiltIn(root, dir, Options{}).Names(), NewAskUser(nil).Name())
+	offered := append(BuiltIn(root, dir, Options{}).Names(), NewAskUser(nil).Name(), NewReadEarlier(nil, 0).Name())
 	if got, want := strings.Join(Names(), ","), strings.Join(offered, ","); got != want {
 		t.Errorf("Names() = %s, but the tools are %s", got, want)
 	}

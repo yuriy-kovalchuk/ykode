@@ -93,7 +93,7 @@ func recapOf(m llm.Message) (string, bool) {
 	if !ok || m.Role != "user" {
 		return "", false
 	}
-	for _, open := range []string{readFilesOpen, modifiedFilesOpen, planOpen} {
+	for _, open := range []string{readFilesOpen, modifiedFilesOpen, planOpen, earlierOpen} {
 		if at := strings.Index(text, "\n\n"+open); at >= 0 {
 			text = text[:at] // the blocks after the summary are not part of it
 		}

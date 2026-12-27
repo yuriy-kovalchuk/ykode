@@ -94,7 +94,7 @@ func (a *Agent) fold(ctx context.Context, everything bool, focus string) int {
 		return 0
 	}
 	a.noteFiles(dropped)
-	kept := []llm.Message{{Role: "user", Content: FoldMark + "\n" + summary + a.fileBlocks() + a.planBlock()}}
+	kept := []llm.Message{{Role: "user", Content: FoldMark + "\n" + summary + a.fileBlocks() + a.planBlock() + a.earlierBlock()}}
 	for _, at := range asks {
 		// the job in hand is kept word for word: a summary is for what happened, not for the ask's wording
 		kept = append(kept, a.history[at])

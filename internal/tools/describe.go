@@ -41,6 +41,8 @@ func Describe(name, args string) string {
 		return describeWith(args, planShape)
 	case "ask_user":
 		return describeWith(args, choiceShape)
+	case "read_earlier":
+		return describeWith(args, earlierShape)
 	}
 	return brief(args)
 }

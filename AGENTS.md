@@ -41,7 +41,7 @@ govulncheck judges, so move it together with go.mod's `go` directive, not ahead 
 | `internal/app` | one invocation end to end: settings → server → tools → agent → front end |
 | `internal/config` | settings resolution and `settings.yaml`: built-ins, then file, then env, then flags |
 | `internal/agent` | the loop between model and tools: turns, budget, folding, commands |
-| `internal/tools` | the callable surface: read, write, edit, exec, plan, ask_user |
+| `internal/tools` | the callable surface: read, write, edit, exec, plan, ask_user, read_earlier |
 | `internal/llm` | `/v1/chat/completions` over `net/http`: request shapes, streaming, timings |
 | `internal/session` | the conversation on disk, append-only, resumable byte for byte |
 | `internal/skills` | the user's global Markdown skills, found at startup and loaded by `/skill:name` |

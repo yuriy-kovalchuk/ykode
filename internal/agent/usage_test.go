@@ -262,8 +262,8 @@ func TestAFoldKeepsTheCountTheServerGave(t *testing.T) {
 	a.history = []llm.Message{{Role: "system", Content: strings.Repeat("x", 16000)}, {Role: "user", Content: strings.Repeat("y", 8000)}}
 	a.recountBytes()
 	got := a.estimateTokens()
-	if want := 4000 + 8000/4; got != want {
-		t.Errorf("estimate %d, want the count kept and only the new 8000 bytes guessed: %d", got, want)
+	if want := 4000 + (8000+a.wireSpecBytes())/4; got != want {
+		t.Errorf("estimate %d, want the count kept and only the new 8000 bytes and the tool list guessed: %d", got, want)
 	}
 }
 

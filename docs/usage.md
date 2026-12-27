@@ -84,6 +84,8 @@ at 0, and `branch` stops before `INDEX`. `search` and `branch` take `--json`.
 
 When the context window fills up, ykode asks the model to summarise the older part of the conversation, and
 drops the oldest tool results if that is not enough. It tells you when it does either.
+The model can still look up what was replaced, its own thinking included, with the `read_earlier` tool. That
+needs a saved conversation, and a branch does not take the replaced part with it.
 
 ## When the model gets stuck
 
