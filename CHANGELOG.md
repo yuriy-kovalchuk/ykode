@@ -7,6 +7,8 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-27
+
 ### Added
 
 - **The model can look back past a summary.** After a compaction, `read_earlier` finds earlier messages, results
