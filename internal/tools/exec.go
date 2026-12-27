@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -25,11 +26,12 @@ const (
 	waitDelay = 5 * time.Second
 )
 
-// commandEnv keeps the shell environment minimal so a token in ykode's env never reaches the model's commands.
-func commandEnv() []string {
-	env := make([]string, 0, 4)
-	for _, key := range []string{"PATH", "HOME", "TERM", "LANG"} {
-		if v := os.Getenv(key); v != "" {
+// commandEnv is the short environment a command starts with, plus the variables the user passes on
+func commandEnv(pass []string) []string {
+	keys := append([]string{"PATH", "HOME", "TERM", "LANG"}, pass...)
+	env := make([]string, 0, len(keys))
+	for i, key := range keys {
+		if v := os.Getenv(key); v != "" && !slices.Contains(keys[:i], key) {
 			env = append(env, key+"="+v)
 		}
 	}
@@ -41,6 +43,7 @@ type Exec struct {
 	dir      string
 	Timeout  time.Duration // kill after this when the model does not ask; 0 means defaultExecTimeout
 	LogDir   string        // where a cut command's full output is saved; empty means os.TempDir()
+	PassEnv  []string      // variables handed to the command beside the usual ones
 	MaxBytes int           // bytes the result may use; 0 means defaultResultBytes
 }
 
@@ -102,7 +105,7 @@ func (t *Exec) Run(ctx context.Context, args json.RawMessage) (string, error) {
 	argv := []string{"sh", "-c", in.Command}
 	cmd := groupCommand(runCtx, argv[0], argv[1:]...)
 	cmd.Dir = t.dir
-	cmd.Env = commandEnv()
+	cmd.Env = commandEnv(t.PassEnv)
 	// the output arrives through a window: the model sees a part of it, the log gets all of it
 	window := newOutWindow(t.aim(), t.logDir())
 	cmd.Stdout, cmd.Stderr = window, window

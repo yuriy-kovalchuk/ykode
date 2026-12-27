@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/yuriy-kovalchuk/ykode/internal/home"
 	"github.com/yuriy-kovalchuk/ykode/internal/theme"
@@ -421,7 +422,15 @@ func TestContinueLastPassesOverWhatCannotBeContinued(t *testing.T) {
 		"s20260103-120000": `{"root":"/another/project","format":2}` + "\n" + said,
 		"s20260104-120000": "{broken\n" + said,
 	} {
-		writeSettings(t, filepath.Join(homeDir, "sessions", id+".jsonl"), body)
+		path := filepath.Join(homeDir, "sessions", id+".jsonl")
+		writeSettings(t, path, body)
+		at, err := time.Parse("s20060102-150405", id) // used last when it was started
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cfg, err := Load([]string{"--root", root, "--continue", "last"})
 	if err != nil {

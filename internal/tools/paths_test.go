@@ -141,3 +141,35 @@ func TestAWriteToTheRootWithoutItsSlashLandsInTheProject(t *testing.T) {
 		t.Errorf("the reply does not name the project-relative path: %s", out)
 	}
 }
+
+// a root reached through a symlink has a second name, the one pwd prints, and both mean the project
+func TestAPathUnderTheRootsRealLocationIsInside(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, link := filepath.Join(base, "real"), filepath.Join(base, "link")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{filepath.Join(real, "in.txt"): "inside\n", filepath.Join(base, "out.txt"): "outside\n"} {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	read := NewReadFile(root, link)
+	if out := runTool(t, read, `{"path":"`+filepath.Join(real, "in.txt")+`"}`); !strings.Contains(out, "inside") {
+		t.Errorf("read %q", out)
+	}
+	if _, err := read.Run(context.Background(), json.RawMessage(`{"path":"`+filepath.Join(base, "out.txt")+`"}`)); err == nil {
+		t.Error("a file beside the project was read")
+	}
+}

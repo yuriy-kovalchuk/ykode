@@ -74,7 +74,7 @@ func sampleFor(k knob) string {
 		if len(k.options) > 0 {
 			return k.options[0]
 		}
-		return "exec:go test"
+		return "SOME_NAME"
 	}
 	return ""
 }

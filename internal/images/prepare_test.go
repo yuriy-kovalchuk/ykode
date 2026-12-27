@@ -159,3 +159,34 @@ func size(t *testing.T, p Prepared) (int, int) {
 	b := cfg.Bounds()
 	return b.Dx(), b.Dy()
 }
+
+// black marks on nothing are what a diagram exported with no background is, and must not come out all black
+func TestASeeThroughPictureIsLaidOnWhite(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 800, 600))
+	for y := range 600 {
+		for x := range 800 {
+			if (x*7+y*13)%11 < 3 && y%20 < 12 {
+				img.Set(x, y, color.NRGBA{A: 255})
+			}
+		}
+	}
+	var file bytes.Buffer
+	if err := png.Encode(&file, img); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Prepare(file.Bytes(), MimePng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(got.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := decode(raw, got.MIME)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, g, b, a := sent.At(400, 16).RGBA(); min(r, g, b, a) < 0xf000 { // a row with no marks near it
+		t.Errorf("the background went out as %d %d %d %d in a %s, want white", r, g, b, a, got.MIME)
+	}
+}

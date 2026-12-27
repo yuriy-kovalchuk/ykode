@@ -512,3 +512,34 @@ func TestTheServerCacheIsKeptOnlyWhenAFileAsks(t *testing.T) {
 		t.Errorf("save_server_cache: true did not land (err %v)", err)
 	}
 }
+
+func TestVariablesForCommandsAddUpAndAProjectsWaitForTrust(t *testing.T) {
+	user, root := fakeHome(t), t.TempDir()
+	writeSettings(t, filepath.Join(user, "settings.yaml"), "tools:\n  pass_env: [GOPATH]\n")
+	project := filepath.Join(root, ".ykode", "settings.yaml")
+	writeSettings(t, project, "tools:\n  pass_env: [JAVA_HOME]\n")
+	cfg, err := Load([]string{"--root", root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(cfg.PassEnv, ",") != "GOPATH" || strings.Join(cfg.HeldKeys, ",") != "tools.pass_env" {
+		t.Errorf("passed on %v, held %v", cfg.PassEnv, cfg.HeldKeys)
+	}
+	if err := TrustProject(root, cfg.ProjectHash); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = Load([]string{"--root", root}); err != nil || strings.Join(cfg.PassEnv, ",") != "GOPATH,JAVA_HOME" {
+		t.Errorf("a trusted project passed on %v (%v)", cfg.PassEnv, err)
+	}
+}
+
+func TestAVariableIsPassedOnByNameOnly(t *testing.T) {
+	user := fakeHome(t)
+	if _, _, err := Set(t.TempDir(), "tools.pass_env", "GOFLAGS=-v"); err == nil || !strings.Contains(err.Error(), "the name alone") {
+		t.Errorf("a value was written as a name: %v", err)
+	}
+	writeSettings(t, filepath.Join(user, "settings.yaml"), "tools:\n  pass_env: ['A B']\n")
+	if _, err := Load(nil); err == nil || !strings.Contains(err.Error(), "tools.pass_env") {
+		t.Errorf("the loader took it: %v", err)
+	}
+}

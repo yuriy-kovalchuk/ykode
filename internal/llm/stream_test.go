@@ -320,3 +320,51 @@ func TestChatStreamPassesOnHowFarThePromptHasBeenRead(t *testing.T) {
 		t.Errorf("read %v, answer %q: want both reports in order and the answer untouched", read, turn.Message.Content)
 	}
 }
+
+// servers that send no index, or one index for all, still mean the calls they named
+func TestParallelCallsWithoutTheirOwnIndexStayApart(t *testing.T) {
+	first, second := `"function":{"name":"read_file","arguments":"{\"path\":\"x\"}"}`, `"function":{"name":"read_file","arguments":"{\"path\":"}`
+	for name, frames := range map[string][3]string{
+		"no index":       {`{"id":"a",` + first + `}`, `{"id":"b",` + second + `}`, `{"function":{"arguments":"\"y\"}"}}`},
+		"no index or id": {`{` + first + `}`, `{` + second + `}`, `{"function":{"arguments":"\"y\"}"}}`},
+		"one index":      {`{"index":0,"id":"a",` + first + `}`, `{"index":0,"id":"b",` + second + `}`, `{"index":0,"function":{"arguments":"\"y\"}"}}`},
+	} {
+		var sse string
+		for _, f := range frames {
+			sse += frame(`{"choices":[{"delta":{"tool_calls":[` + f + `]}}]}`)
+		}
+		c, _ := streamServer(t, sse+"data: [DONE]\n\n")
+		turn, deltas, err := collect(t, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := turn.Message.ToolCalls
+		if len(calls) != 2 || string(calls[0].Function.Arguments) != `{"path":"x"}` || string(calls[1].Function.Arguments) != `{"path":"y"}` {
+			t.Errorf("%s: calls = %+v", name, calls)
+			continue
+		}
+		if len(deltas) != 3 || deltas[0].Call.Index == deltas[1].Call.Index || deltas[1].Call.Index != deltas[2].Call.Index {
+			t.Errorf("%s: a screen could not tell the calls apart", name)
+		}
+	}
+}
+
+// an id made anew for each fragment does not cut one call into several
+func TestAnIDThatChangesMidCallIsStillOneCall(t *testing.T) {
+	c, _ := streamServer(t, frame(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"read_file","arguments":"{\"path\":"}}]}}]}`)+
+		frame(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"b","function":{"arguments":"\"x\"}"}}]}}]}`)+"data: [DONE]\n\n")
+	turn, _, err := collect(t, c)
+	if err != nil || len(turn.Message.ToolCalls) != 1 || string(turn.Message.ToolCalls[0].Function.Arguments) != `{"path":"x"}` {
+		t.Errorf("calls = %+v (%v)", turn.Message.ToolCalls, err)
+	}
+}
+
+func TestThinkingIsReadUnderEitherName(t *testing.T) {
+	c, _ := streamServer(t, frame(`{"choices":[{"delta":{"reasoning":"one "}}]}`)+
+		frame(`{"choices":[{"delta":{"reasoning_content":"two","reasoning":"two"}}]}`)+
+		frame(`{"choices":[{"delta":{"reasoning":{"not":"text"},"content":"done"}}]}`)+"data: [DONE]\n\n")
+	turn, _, err := collect(t, c)
+	if err != nil || turn.Message.Reasoning != "one two" || turn.Message.Content != "done" {
+		t.Errorf("turn = %+v (%v), want the thinking once and the answer", turn.Message, err)
+	}
+}

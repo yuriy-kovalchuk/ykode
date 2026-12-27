@@ -94,7 +94,7 @@ func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error
 		return "", toolError(t.Name(), in.Path, err)
 	}
 	defer h.close()
-	data, err := h.root.ReadFile(h.name)
+	data, err := h.read()
 	if err != nil {
 		return "", toolError(t.Name(), in.Path, err)
 	}
@@ -148,7 +148,7 @@ func (t *EditFile) Run(ctx context.Context, args json.RawMessage) (string, error
 		r := planned[i]
 		updated = updated[:r.start] + r.text + updated[r.end:]
 	}
-	if err := h.root.WriteFile(h.name, []byte(updated), 0o644); err != nil {
+	if err := h.replace([]byte(updated)); err != nil {
 		return "", toolError(t.Name(), in.Path, err)
 	}
 	note := ""
@@ -204,7 +204,7 @@ func editPairs(in editInput) ([]editPair, error) {
 
 // locate finds the one place old belongs: exact text first, then whitespace-flexible, never ambiguous.
 func locate(current, old string) (start, end int, fuzzy bool, err error) {
-	switch n := strings.Count(current, old); n {
+	switch n := countPlaces(current, old); n {
 	case 1:
 		return strings.Index(current, old), strings.Index(current, old) + len(old), false, nil
 	case 0:
@@ -215,6 +215,19 @@ func locate(current, old string) (start, end int, fuzzy bool, err error) {
 		return start, end, true, nil
 	}
 	return 0, 0, false, fmt.Errorf("old_text does not occur in the file; re-read it and copy the exact text, including indentation")
+}
+
+// countPlaces counts every place old begins, overlapping ones too, which strings.Count steps over
+func countPlaces(current, old string) int {
+	n := 0
+	for at := strings.Index(current, old); at >= 0; n++ {
+		next := strings.Index(current[at+1:], old)
+		if next < 0 {
+			return n + 1
+		}
+		at += 1 + next
+	}
+	return n
 }
 
 // whitespaceRun matches the gap between two tokens of old_text.
@@ -231,11 +244,11 @@ func fuzzyLocate(current, old string) (start, end int, ok bool) {
 	if err != nil {
 		return 0, 0, false
 	}
-	found := re.FindAllStringIndex(current, 2)
-	if len(found) != 1 {
-		return 0, 0, false
+	found := re.FindStringIndex(current)
+	if found == nil || re.MatchString(current[found[0]+1:]) {
+		return 0, 0, false // nowhere, or in a second place, which may overlap the first
 	}
-	return found[0][0], found[0][1], true
+	return found[0], found[1], true
 }
 
 func replaceAllQuoted(parts []string) []string {

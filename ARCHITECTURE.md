@@ -122,8 +122,10 @@ names a position, so replaying the log gives exactly what was last sent.
 Each tool is one file in `internal/tools`. Its class (`tools/class.go`) says whether it reads, writes, runs
 something or only talks, which decides what may overlap; an unknown name gets the strictest treatment.
 
-`*os.Root` guards against accidents, not attacks: `exec_command` runs outside it with your permissions. Each
-command gets a reduced environment and its own process group, so stopping it stops its children. `/jobs` uses
+`*os.Root` keeps the file tools' paths in the project. It is not a guardrail, and ykode has none:
+`exec_command` runs outside it with your permissions. Each command gets a short environment, plus what
+`tools.pass_env` names, and its own process group, so stopping it stops its children. A file is changed by
+renaming a finished copy over it (`tools/replace.go`), except where a rename would break a link or an owner. `/jobs` uses
 the same launcher but belongs to the user, and the model is not offered it.
 
 ## Settings

@@ -77,6 +77,7 @@ func Prepare(data []byte, mime string) (Prepared, error) {
 	if w > maxSide || h > maxSide {
 		scale = float64(maxSide) / float64(max(w, h))
 	}
+	src = onWhite(src)
 	pic := src
 	for step := 0; ; step++ {
 		if scale < 1 {
@@ -90,6 +91,18 @@ func Prepare(data []byte, mime string) (Prepared, error) {
 		}
 		scale *= shrinkTo
 	}
+}
+
+// onWhite lays a see-through picture on white: a jpeg has no transparency and would show it as black
+func onWhite(src image.Image) image.Image {
+	if whole, ok := src.(interface{ Opaque() bool }); ok && whole.Opaque() {
+		return src
+	}
+	b := src.Bounds()
+	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Over)
+	return dst
 }
 
 // decodeConfig reads only the header, so an image cannot allocate its pixels before the limit is checked.

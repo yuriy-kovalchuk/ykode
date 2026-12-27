@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yuriy-kovalchuk/ykode/internal/llm"
 )
@@ -134,5 +135,21 @@ func TestAListingShowsTheAskWithoutItsNote(t *testing.T) {
 	list, err := Describe(dir, 5)
 	if err != nil || len(list) != 1 || list[0].First != "fix the parser" {
 		t.Errorf("listing = %+v, %v", list, err)
+	}
+}
+
+func TestTheNewestConversationIsTheOneUsedLast(t *testing.T) {
+	dir := t.TempDir()
+	said := []llm.Message{{Role: "user", Content: "hi"}}
+	older := save(t, dir, "s20260101-120000", "/p", said)
+	newer := save(t, dir, "s20260102-120000", "/p", said)
+	now := time.Now()
+	for path, at := range map[string]time.Time{older: now, newer: now.Add(-time.Hour)} {
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if id, _, err := Newest(dir, "/p"); err != nil || id != "s20260101-120000" {
+		t.Errorf("picked %q (%v), want the older one gone back to since", id, err)
 	}
 }

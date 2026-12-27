@@ -60,6 +60,8 @@ func (w *jobLogWriter) Write(p []byte) (int, error) {
 
 // JobManager owns background commands for one ykode invocation.
 type JobManager struct {
+	PassEnv []string // variables handed to every job, set before the first one starts
+
 	mu      sync.Mutex
 	root    string
 	logDir  string
@@ -108,7 +110,7 @@ func (m *JobManager) Start(command string) (Job, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := groupCommand(ctx, "sh", "-c", command)
 	cmd.Dir = m.root
-	cmd.Env = commandEnv()
+	cmd.Env = commandEnv(m.PassEnv)
 	writer := &jobLogWriter{file: file}
 	cmd.Stdout = writer
 	cmd.Stderr = writer

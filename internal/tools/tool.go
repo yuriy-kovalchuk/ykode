@@ -49,6 +49,7 @@ type Options struct {
 	ReadLines      int
 	ExecTimeout    time.Duration
 	CommandLogDir  string
+	PassEnv        []string // variables commands get beside the usual ones
 	MaxResultBytes int
 	Plan           *Plan // the steps of a long task, which the model writes and the screen shows
 }
@@ -65,6 +66,7 @@ func BuiltIn(root *os.Root, dir string, opts Options) *Registry {
 	run := NewExec(dir)
 	run.Timeout = opts.ExecTimeout
 	run.LogDir = opts.CommandLogDir
+	run.PassEnv = opts.PassEnv
 	run.MaxBytes = opts.MaxResultBytes
 
 	plan := opts.Plan

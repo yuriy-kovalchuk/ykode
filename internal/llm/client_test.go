@@ -764,3 +764,28 @@ func TestAWholeAnswerInPlaceOfAStreamIsNotAskedForTwice(t *testing.T) {
 		t.Errorf("%d attempts, err = %v; want one, and the reason", attempts.Load(), err)
 	}
 }
+
+// a server that never even sends its headers is reported as silent, not as cancelled by somebody
+func TestChatStreamNamesTheWaitWhenNoHeaderArrives(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL + "/v1")
+	c.Idle, c.opening = time.Minute, 50*time.Millisecond
+	_, err := c.ChatStream(context.Background(), ChatRequest{Model: "m"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "sent nothing for 50ms") {
+		t.Fatalf("ChatStream() error = %v, want the wait named", err)
+	}
+}
+
+func TestALongerSilenceAlsoLengthensTheOpeningWait(t *testing.T) {
+	c := NewClient("http://unused")
+	if c.WaitThrough(time.Minute); c.Idle != time.Minute || c.opening != firstByteWait {
+		t.Errorf("a short silence gave %s and %s", c.Idle, c.opening)
+	}
+	if c.WaitThrough(time.Hour); c.Idle != time.Hour || c.opening != time.Hour {
+		t.Errorf("an hour of silence gave %s and %s", c.Idle, c.opening)
+	}
+}

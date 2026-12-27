@@ -43,3 +43,10 @@ func TestAWindowNamedByTheFlagIsMarkedAsPinned(t *testing.T) {
 		t.Error("a window the server volunteered was marked as one the user asked for")
 	}
 }
+
+func TestCommandsAndJobsGetTheSameVariables(t *testing.T) {
+	toolOpts, agentOpts := Options(config.Config{PassEnv: []string{"GOPATH"}}, "m", 8000)
+	if len(toolOpts.PassEnv) != 1 || len(agentOpts.Jobs.PassEnv) != 1 {
+		t.Errorf("commands get %v, jobs get %v", toolOpts.PassEnv, agentOpts.Jobs.PassEnv)
+	}
+}

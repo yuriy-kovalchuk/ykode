@@ -174,6 +174,12 @@ type callHider struct {
 
 var callOpenings = map[string]string{"<tool_call>": "</tool_call>", "<function=": "</function>"}
 
+// callBegunRe is a tag and the start of its call, where a backtick means a quoted tag; callMaybeRe is one still arriving
+var (
+	callBegunRe = regexp.MustCompile(`^(?:<tool_call>\s*[{<]|<function=[^>\s` + "`" + `]+>\s*[^\s` + "`" + `])`)
+	callMaybeRe = regexp.MustCompile(`^(?:<tool_call>\s*|<function=[^>\s` + "`" + `]*(?:>\s*)?)$`)
+)
+
 var fenceOpenings = []string{"```", "~~~"}
 
 // feed takes the next piece of the answer and returns what of it can be shown now.
@@ -225,7 +231,16 @@ func (h *callHider) feed(piece string) string {
 				h.held, h.fence = h.held[at:], h.held[at:at+3]
 				continue
 			}
-			h.held, h.closing = h.held[at:], closing
+			h.held = h.held[at:]
+			switch {
+			case callBegunRe.MatchString(h.held):
+				h.closing = closing
+			case callMaybeRe.MatchString(h.held):
+				return shown.String()
+			default: // a tag named in prose: shown, or the rest of the answer would wait for its end
+				shown.WriteByte(h.held[0])
+				h.held = h.held[1:]
+			}
 			continue
 		}
 		// nothing opens here: all of it is answer, except an ending that could be a tag's beginning

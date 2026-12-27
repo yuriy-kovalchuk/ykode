@@ -40,6 +40,7 @@ type fileSettings struct {
 		CommandLogDir   *string  `yaml:"command_log_dir,omitempty"`
 		KeepCommandLogs *string  `yaml:"keep_command_logs,omitempty"`
 		Disabled        []string `yaml:"disabled,omitempty"`
+		PassEnv         []string `yaml:"pass_env,omitempty"`
 	} `yaml:"tools,omitempty"`
 	Models map[string]struct {
 		Thinking *llm.Sampling `yaml:"thinking,omitempty"`
@@ -195,6 +196,7 @@ func stripUnsafe(s *fileSettings) (names, shown []string) {
 	drop("keep_sessions", s.KeepSessions != nil, s.KeepSessions, func() { s.KeepSessions = nil }) // every project's conversations share one folder
 	drop("tools.command_log_dir", s.Tools.CommandLogDir != nil, s.Tools.CommandLogDir, func() { s.Tools.CommandLogDir = nil })
 	drop("tools.keep_command_logs", s.Tools.KeepCommandLogs != nil, s.Tools.KeepCommandLogs, func() { s.Tools.KeepCommandLogs = nil })
+	drop("tools.pass_env", len(s.Tools.PassEnv) > 0, s.Tools.PassEnv, func() { s.Tools.PassEnv = nil })
 	return names, shown
 }
 
@@ -253,6 +255,7 @@ func (c *Config) applySettings(s fileSettings, path string) error {
 	}
 	// a project can only take tools away, never give one back, so the lists add up
 	c.DisabledTools = append(c.DisabledTools, s.Tools.Disabled...)
+	c.PassEnv = append(c.PassEnv, s.Tools.PassEnv...)
 	for model, ms := range s.Models {
 		c.modelSampling[model] = [2]llm.Sampling{deref(ms.Thinking), deref(ms.NoThink)}
 	}

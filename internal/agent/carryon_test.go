@@ -248,3 +248,53 @@ func TestAnOverflowDropIsLoggedOnce(t *testing.T) {
 		t.Errorf("the drops are not logged once each:\n%s", raw)
 	}
 }
+
+// a long ask can outgrow the window more than once, but a refusal straight after making room is final
+func TestEachOverflowInALongAskIsRecoveredFrom(t *testing.T) {
+	for name, c := range map[string]struct {
+		refused map[int]bool
+		ends    bool
+	}{
+		"apart":    {map[int]bool{1: true, 3: true}, false},
+		"in a row": {map[int]bool{1: true, 2: true}, true},
+	} {
+		asked := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked++
+			if c.refused[asked] {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, `{"error":{"message":"the request exceeds the available context size"}}`)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			if asked == 2 {
+				fmt.Fprint(w, sse("", "", "read_file", []string{`{"path":"a"}`}, "tool_calls"))
+				return
+			}
+			fmt.Fprint(w, sse("", "done", "", nil, "stop"))
+		}))
+		a := New(llm.NewClient(server.URL+"/v1"), tools.NewRegistry(), "test-model", Options{MaxTurns: 9}, nil)
+		if err := a.Ask(context.Background(), "go"); (err != nil) != c.ends {
+			t.Errorf("%s: err = %v after %d requests", name, err, asked)
+		}
+		server.Close()
+	}
+}
+
+// a tag only named in the answer hides nothing, however the reply is cut into pieces
+func TestATagNamedInProseDoesNotHideTheRest(t *testing.T) {
+	const prose = "Qwen writes `<tool_call>` and `<function=read_file>` tags.\n\nThe rest of the answer."
+	const call = "<tool_call>\n<function=read_file>\n<parameter=path>a</parameter>\n</function>\n</tool_call>"
+	for size := 1; size <= len(prose); size++ {
+		var h callHider
+		var shown strings.Builder
+		whole := prose + call
+		for at := 0; at < len(whole); at += size {
+			shown.WriteString(h.feed(whole[at:min(at+size, len(whole))]))
+		}
+		shown.WriteString(h.rest())
+		if shown.String() != prose {
+			t.Fatalf("in pieces of %d the screen showed %q", size, shown.String())
+		}
+	}
+}

@@ -13,10 +13,12 @@ func Options(cfg config.Config, model string, ctxSize int) (tools.Options, agent
 	thinking, noThink := cfg.SamplingFor(model)
 	plan := tools.NewPlan() // one list: the tool writes it while the screen reads it
 	jobs := tools.NewJobManager(cfg.Root, cfg.CommandLogDir)
+	jobs.PassEnv = cfg.PassEnv
 	return tools.Options{
 		ReadLines:      cfg.ReadLines,
 		ExecTimeout:    cfg.ExecTimeout,
 		CommandLogDir:  cfg.CommandLogDir,
+		PassEnv:        cfg.PassEnv,
 		MaxResultBytes: resultBytes,
 		Plan:           plan,
 	}, agent.Options{

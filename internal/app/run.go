@@ -216,7 +216,7 @@ func connect(cfg config.Config) (*llm.Client, llm.ModelInfo, int, string, error)
 	client := llm.NewClient(cfg.BaseURL)
 	client.APIKey = string(cfg.APIKey)
 	client.Session = cfg.Session // so a proxy keeps one conversation on the slot holding its cache
-	client.Idle = cfg.StreamIdle
+	client.WaitThrough(cfg.StreamIdle)
 	probeCtx, cancelProbe := context.WithTimeout(context.Background(), startupProbeTimeout)
 	defer cancelProbe()
 

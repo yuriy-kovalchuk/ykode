@@ -47,12 +47,20 @@ func Describe(dir string, limit int) ([]Conversation, error) {
 	return list, nil
 }
 
-// Newest is the last conversation this project can go on with, and why any newer one was passed over
+// Newest is the conversation of this project used last, and why any newer one was passed over
 func Newest(dir, root string) (id string, skipped []error, err error) {
 	ids, err := List(dir)
 	if err != nil {
 		return "", nil, err
 	}
+	used := make(map[string]time.Time, len(ids))
+	for _, id := range ids {
+		if info, err := os.Stat(filepath.Join(dir, id+".jsonl")); err == nil {
+			used[id] = info.ModTime()
+		}
+	}
+	// stable, so two written at the same moment keep the newer id first
+	sort.SliceStable(ids, func(i, j int) bool { return used[ids[i]].After(used[ids[j]]) })
 	for _, id := range ids {
 		saved, err := LoadAll(filepath.Join(dir, id+".jsonl"), "")
 		switch {
