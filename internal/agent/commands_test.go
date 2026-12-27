@@ -56,7 +56,7 @@ func TestTheToolsCommandPricesEveryDescription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"read_file", "write_file", "2 tools", "bytes in every request"} {
+	for _, want := range []string{"read_file", "write_file", "read_earlier", "3 tools", "bytes in every request"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q missing from:\n%s", want, text)
 		}

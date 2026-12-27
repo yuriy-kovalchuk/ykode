@@ -9,6 +9,8 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ### Added
 
+- **The model can look back past a summary.** After a compaction, `read_earlier` finds earlier messages, results
+  and its own thinking in the saved conversation.
 - **Commands can get more of your environment.** Name the variables in `tools.pass_env`; `/jobs` gets them too.
 - **Thinking is shown from servers that send it as `reasoning`**, not only as `reasoning_content`.
 

@@ -170,15 +170,15 @@ func TestTheToolSpecsStayInsideTheirTokenBudget(t *testing.T) {
 	defer root.Close()
 
 	a := New(nil, tools.BuiltIn(root, dir, tools.Options{}), "m", Options{}, nil)
-	// 2435 bytes for the five tools offered: raise it on purpose, not by drift
-	if got := a.SpecBytes(); got > 2535 {
-		t.Fatalf("tool specs cost %d bytes (about %d tokens) per request; the budget is 2535", got, got/3)
+	// 2992 bytes for the five tools and read_earlier: raise it on purpose, not by drift
+	if got := a.SpecBytes(); got > 3100 {
+		t.Fatalf("tool specs cost %d bytes (about %d tokens) per request; the budget is 3100", got, got/3)
 	}
 
-	// a front end that can answer is offered the question as well: 3125 bytes with it
+	// a front end that can answer is offered the question as well: about 3680 bytes with it
 	answered := New(nil, tools.BuiltIn(root, dir, tools.Options{}), "m", Options{}, &asksBack{})
-	if got := answered.SpecBytes(); got > 3225 {
-		t.Fatalf("with ask_user the specs cost %d bytes (about %d tokens) per request; the budget is 3225", got, got/3)
+	if got := answered.SpecBytes(); got > 3790 {
+		t.Fatalf("with ask_user the specs cost %d bytes (about %d tokens) per request; the budget is 3790", got, got/3)
 	}
 }
 

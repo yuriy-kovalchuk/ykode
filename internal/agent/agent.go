@@ -67,6 +67,7 @@ func New(client *llm.Client, registry *tools.Registry, model string, opts Option
 		// the ask tool is offered only when there is somebody at the other end to answer it
 		registry.Add(tools.NewAskUser(asksTo{a}))
 	}
+	registry.Add(tools.NewReadEarlier(saidBefore{a}, opts.MaxResult)) // from the start: the list cannot grow at a fold
 	// taken out once, here: a tool that leaves mid-session would cost the cache everything after it
 	a.tools = registry.Without(opts.Disabled...)
 	a.meter = newMeter()

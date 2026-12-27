@@ -103,6 +103,10 @@ original request, messages you added during the turn, the plan and the list of t
 that saves nothing is refused. If folding is not enough, the oldest calls are **dropped**, each together with
 its results.
 
+What was folded or dropped is still in the session log. `read_earlier` replays it (`session/past.go`) and shows
+the model only what is gone, back to the last `/reset`. The tool is offered from the first request, because the
+tool list cannot change at a fold; the summary ends with a line that points to it.
+
 ## The session log
 
 `internal/session` appends one JSON line per message. The file is never rewritten: a change is a new line that

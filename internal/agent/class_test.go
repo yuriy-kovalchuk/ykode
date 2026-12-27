@@ -18,6 +18,7 @@ func TestEveryToolStatesItsClass(t *testing.T) {
 
 	registry := tools.BuiltIn(root, dir, tools.Options{})
 	registry.Add(tools.NewAskUser(nil)) // the agent adds it after the built-ins
+	registry.Add(tools.NewReadEarlier(nil, 0))
 	want := map[string]tools.Class{
 		"read_file":    tools.ClassReads,
 		"write_file":   tools.ClassWrites,
@@ -25,6 +26,7 @@ func TestEveryToolStatesItsClass(t *testing.T) {
 		"exec_command": tools.ClassRuns,
 		"plan":         tools.ClassSays,
 		"ask_user":     tools.ClassSays,
+		"read_earlier": tools.ClassReads,
 	}
 	for _, tool := range registry.All() {
 		expected, known := want[tool.Name()]
