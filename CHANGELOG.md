@@ -7,6 +7,30 @@ refuses a tag with no section or an empty one rather than publishing notes nobod
 
 ## [Unreleased]
 
+### Added
+
+- **Commands can get more of your environment.** Name the variables in `tools.pass_env`; `/jobs` gets them too.
+- **Thinking is shown from servers that send it as `reasoning`**, not only as `reasoning_content`.
+
+### Changed
+
+- **`write_file` and `edit_file` replace a file in one step**, so a crash or a full disk leaves the old one whole.
+- **`--continue last` resumes the conversation used last**, not the one started last.
+- **The documentation says plainly that ykode has no guardrails** and does not keep keys from commands.
+
+### Fixed
+
+- **Command output with Windows line endings is no longer lost.**
+- **Pictures with a transparent background no longer reach the model all black**; they are laid on white.
+- **`edit_file` refuses text that occurs in two overlapping places**, instead of changing the first.
+- **A long request can run out of context more than once.** The second time ended it.
+- **Parallel tool calls stay apart** on servers that send no index, or the same one, for each.
+- **An answer that mentions `<tool_call>` is shown whole**; everything after the tag was hidden.
+- **The file tools refuse a named pipe** instead of waiting on it forever.
+- **Absolute paths work in a project opened through a symbolic link.**
+- **A server that never answers is reported as silent**, not as "context canceled", and raising
+  `stream_idle_sec` above 10 minutes now lengthens that wait too.
+
 ## [0.1.5] - 2026-12-22
 
 ### Added

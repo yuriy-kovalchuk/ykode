@@ -33,8 +33,9 @@ Inside ykode, `/help` lists the commands, `f1` the keys, and `/settings` changes
 
 ## Safety
 
-Nothing asks before a tool runs. File tools stay inside the project, but commands run with your
-permissions and can reach your files and the network. To confine them, run ykode in a container.
+ykode has no guardrails and makes no safety guarantees. Nothing asks before a tool runs. File tools work
+inside the project, but commands run with your permissions and can reach your files, your keys and the
+network. If you need isolation, run ykode in a container.
 
 ## Documentation
 

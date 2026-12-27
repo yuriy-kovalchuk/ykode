@@ -80,9 +80,9 @@ nothing above them. `agent`, `tools`, `llm`, `session` and `config` never import
   serial, and an unknown name reads as the safe one. A tool that keeps state about its last
   result must not be a reading one (`tools.Detailed`).
 - **File access is one `*os.Root`** (`tools/paths.go`): no path walks out, no symlink lands
-  outside. `exec_command` is deliberately outside that boundary; its environment carries only
-  (`PATH`, `HOME`, `TERM`, `LANG`), so no token in ykode's env reaches a model-run command — but
-  `HOME` travels, so whatever sits under it is readable. A picture the *user* names with `@path` in
+  outside. `exec_command` is not held to that root: it runs with the user's permissions, in a short
+  environment (`PATH`, `HOME`, `TERM`, `LANG` and what `tools.pass_env` names). None of this is a guardrail:
+  ykode guarantees no isolation, keeps no secret from a command, and no doc may say it does. A picture the *user* names with `@path` in
   an ask is read wherever it is (`agent/pictures.go`): the path is theirs.
 - **The wheel scrolls the session, or the entry a list is reading, never the prompt box**, so pointer reporting is taken while the
   screen runs (`tui/draw.go`: `MouseModeCellMotion`); a terminal that reports no pointer turns the

@@ -19,8 +19,8 @@ Each source overrides the ones before it:
 An unknown key stops ykode at startup and is named, so a typo is never ignored.
 
 **Project settings need your trust.** A project's file could point ykode at another server, so ykode asks
-before it applies `base_url`, `model`, `keep_sessions`, `tools.command_log_dir` or `tools.keep_command_logs`
-from one. It asks again when the file changes. With nobody to ask, as in a script, they are left out.
+before it applies `base_url`, `model`, `keep_sessions`, `tools.command_log_dir`, `tools.keep_command_logs` or
+`tools.pass_env` from one. It asks again when the file changes. With nobody to ask, as in a script, they are left out.
 
 ## All settings
 
@@ -33,9 +33,10 @@ from one. It asks again when the file changes. With nobody to ask, as in a scrip
 | `max_tokens` | no cap | the most tokens one reply may take |
 | `max_turns` | no cap | the most model replies one request may take |
 | `context.safety_margin` | `4096` | tokens kept free for the reply, a quarter of the window at most |
-| `stream_idle_sec` | `120` | seconds of silence before a reply counts as dead; raise it if long prompts time out |
+| `stream_idle_sec` | `120` | seconds of silence before a reply counts as dead; raise it if long prompts time out. The first word gets 10 minutes, or this if longer |
 | `save_server_cache` | `false` | keep the server's cache between runs; see [below](#keeping-the-servers-cache) |
 | `tools.disabled` | none | tools the model is not offered |
+| `tools.pass_env` | none | your environment variables that commands also get; see [below](#variables-for-commands) |
 | `tools.read_lines` | `2000` | lines `read_file` returns by default |
 | `tools.exec_timeout_sec` | `60` | seconds a command may run by default |
 | `tools.keep_command_logs` | `24h` | how long command output is kept |
@@ -75,8 +76,20 @@ ykode uses `$LOCAL_LLM_API_KEY`.
 A key is sent only to the server it was saved for. One saved by an older version goes to any server until
 you switch servers.
 
-ykode never prints the key, but commands the model runs can read files in your home folder, that one
-included. Use a key with few rights.
+ykode never prints the key, but does not keep it from commands the model runs: they can read that file and
+ykode's own environment. Use a key with few rights.
+
+## Variables for commands
+
+Commands and `/jobs` get `PATH`, `HOME`, `TERM` and `LANG`. To pass on more, name them; the values come from
+the environment you start ykode in:
+
+```yaml
+tools:
+  pass_env: [GOPATH, JAVA_HOME, SSH_AUTH_SOCK]
+```
+
+A project's list is added to yours.
 
 ## Project instructions
 

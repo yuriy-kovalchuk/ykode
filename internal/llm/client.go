@@ -51,6 +51,11 @@ func NewClient(baseURL string) *Client {
 	}
 }
 
+// WaitThrough sets the silence a stream may keep, and lengthens the opening wait when that is longer
+func (c *Client) WaitThrough(silence time.Duration) {
+	c.Idle, c.opening = silence, max(firstByteWait, silence)
+}
+
 func (c *Client) newRequest(ctx context.Context, method, url string, body io.Reader) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
@@ -222,23 +227,27 @@ func (c *Client) ChatStream(ctx context.Context, body ChatRequest, onDelta func(
 	}
 	watchdog := newIdleWatchdog(ctx, c.opening, c.Idle)
 	defer watchdog.stop()
+	// a wait that ran out cancels the request, so the bare error says cancelled when nobody did
+	explain := func(err error) error {
+		if ctx.Err() != nil || watchdog.ctx.Err() == nil {
+			return err
+		}
+		wait := c.opening
+		if watchdog.started {
+			wait = c.Idle
+		}
+		return fmt.Errorf("server sent nothing for %s: the model may still be loading, or the connection died", wait)
+	}
 
 	resp, err := c.postChat(watchdog.ctx, payload)
 	if err != nil {
-		return empty, err
+		return empty, explain(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	acc := newStreamAccumulator()
 	if err := readSSE(watchdog.wrap(resp.Body), acc, onDelta); err != nil {
-		if ctx.Err() == nil && watchdog.ctx.Err() != nil {
-			wait := c.opening
-			if watchdog.started {
-				wait = c.Idle
-			}
-			return empty, fmt.Errorf("server sent nothing for %s: the model may still be loading, or the connection died", wait)
-		}
-		return empty, err
+		return empty, explain(err)
 	}
 	return acc.turn(), nil
 }

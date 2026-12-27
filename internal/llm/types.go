@@ -254,6 +254,7 @@ type chatChunk struct {
 			Role             string             `json:"role"`
 			Content          string             `json:"content"`
 			ReasoningContent string             `json:"reasoning_content"`
+			Reasoning        looseText          `json:"reasoning"` // the same thinking under the name other servers use
 			ToolCalls        []toolCallFragment `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
@@ -262,6 +263,17 @@ type chatChunk struct {
 	Progress *PromptProgress `json:"prompt_progress"`
 	Usage    *usage          `json:"usage"`
 	Error    *apiError       `json:"error"`
+}
+
+// looseText is a string field another server may fill with something else, which then reads as empty
+type looseText string
+
+func (t *looseText) UnmarshalJSON(raw []byte) error {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		*t = looseText(text)
+	}
+	return nil
 }
 
 // usage is the OpenAI-style count of a request, sent in the last chunk of a stream.
@@ -275,7 +287,7 @@ type usage struct {
 
 // toolCallFragment is a piece of a call: only the first carries id and name, keyed by index.
 type toolCallFragment struct {
-	Index    int    `json:"index"`
+	Index    *int   `json:"index"` // nil from a server that leaves it out
 	ID       string `json:"id"`
 	Type     string `json:"type"`
 	Function struct {

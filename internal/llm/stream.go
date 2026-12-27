@@ -3,6 +3,7 @@ package llm
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,11 +63,13 @@ type streamAccumulator struct {
 	done      bool // the server sent [DONE]
 	timings   Timings
 	calls     map[int]*callAccumulator
-	order     []int // the indexes in the order their first fragment arrived
+	order     []int       // the calls in the order their first fragment arrived
+	slots     map[int]int // the call each index of the server means now
+	newest    int         // the call the last fragment went to, for a server that sends no index
 }
 
 func newStreamAccumulator() *streamAccumulator {
-	return &streamAccumulator{calls: map[int]*callAccumulator{}}
+	return &streamAccumulator{calls: map[int]*callAccumulator{}, slots: map[int]int{}}
 }
 
 func (a *streamAccumulator) absorb(chunk chatChunk, onDelta func(Delta)) {
@@ -86,27 +89,47 @@ func (a *streamAccumulator) absorb(chunk chatChunk, onDelta func(Delta)) {
 			a.finish = choice.FinishReason
 		}
 		d := choice.Delta
-		if d.ReasoningContent != "" {
-			a.reasoning.WriteString(d.ReasoningContent)
-			onDelta(Delta{Reasoning: d.ReasoningContent})
+		if thought := cmp.Or(d.ReasoningContent, string(d.Reasoning)); thought != "" {
+			a.reasoning.WriteString(thought)
+			onDelta(Delta{Reasoning: thought})
 		}
 		if d.Content != "" {
 			a.content.WriteString(d.Content)
 			onDelta(Delta{Content: d.Content})
 		}
 		for _, frag := range d.ToolCalls {
-			acc, seen := a.calls[frag.Index]
-			if !seen {
-				acc = &callAccumulator{}
-				a.calls[frag.Index] = acc
-				a.order = append(a.order, frag.Index)
-			}
+			slot := a.slotFor(frag)
+			acc := a.calls[slot]
 			acc.add(frag)
 			if frag.Function.Arguments != "" || frag.Function.Name != "" {
-				onDelta(Delta{Call: &CallDelta{Index: frag.Index, Name: acc.name, Args: frag.Function.Arguments}})
+				onDelta(Delta{Call: &CallDelta{Index: slot, Name: acc.name, Args: frag.Function.Arguments}})
 			}
 		}
 	}
+}
+
+// slotFor is the call a fragment belongs to, opened when the fragment starts one
+func (a *streamAccumulator) slotFor(frag toolCallFragment) int {
+	slot, open := a.newest, len(a.order) > 0
+	if frag.Index != nil {
+		slot, open = a.slots[*frag.Index]
+	}
+	if !open || a.calls[slot].endsAt(frag) {
+		slot = len(a.order)
+		if frag.Index != nil {
+			slot = *frag.Index
+		}
+		for a.calls[slot] != nil {
+			slot++ // a server that gives every call one index still gets a call each
+		}
+		a.calls[slot] = &callAccumulator{}
+		a.order = append(a.order, slot)
+		if frag.Index != nil {
+			a.slots[*frag.Index] = slot
+		}
+	}
+	a.newest = slot
+	return slot
 }
 
 // applyUsage folds in a server's counts, keeping what a chunk already held so the order cannot lose one
@@ -169,6 +192,17 @@ type callAccumulator struct {
 	id   string
 	name string
 	args strings.Builder
+}
+
+// endsAt says a fragment starts another call: it names a tool under a new id, or with neither id nor index
+func (a *callAccumulator) endsAt(frag toolCallFragment) bool {
+	if frag.Function.Name == "" {
+		return false // some servers give every fragment an id of its own, but only a first one names the tool
+	}
+	if frag.ID != "" {
+		return a.id != "" && frag.ID != a.id
+	}
+	return frag.Index == nil && json.Valid([]byte(a.args.String()))
 }
 
 func (a *callAccumulator) add(frag toolCallFragment) {

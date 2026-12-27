@@ -97,6 +97,9 @@ func (t *ReadFile) read(ctx context.Context, args json.RawMessage) (Result, erro
 	if info.IsDir() {
 		return Result{}, fmt.Errorf("read_file %q is a directory; list it with exec_command (ls)", in.Path)
 	}
+	if !info.Mode().IsRegular() {
+		return Result{}, toolError(t.Name(), in.Path, errNotAFile)
+	}
 	// a picture goes out whole, so what bounds it is what a picture may cost, not the result window
 	if info.Size() > maxPictureFileBytes {
 		return Result{}, fmt.Errorf("read_file %q is %.1f MB; the largest picture ykode reads is %.0f MB",

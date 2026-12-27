@@ -17,14 +17,16 @@ and saved whole under `~/.ykode/logs` for a day, where the model can look up the
 
 ## What tools can reach
 
-**Nothing asks before a tool runs.**
+**Nothing asks before a tool runs.** ykode has no guardrails and makes no safety guarantees.
 
-- **File tools** stay inside the project (`--root`, by default the current folder). Paths and symbolic
+- **File tools** work inside the project (`--root`, by default the current folder). Paths and symbolic
   links that lead outside are refused.
 - **Commands are not confined.** They run with your permissions and can reach your files, including those
-  in `~/.ykode`, and the network. They see only `PATH`, `HOME`, `TERM` and `LANG` from your environment.
+  in `~/.ykode`, and the network. They start with `PATH`, `HOME`, `TERM` and `LANG` from your environment,
+  and the variables you name in [`tools.pass_env`](settings.md#variables-for-commands). That keeps commands
+  predictable; it does not hide anything from them, API keys included.
 
-For a real boundary, run ykode in a container with only the project mounted.
+If you need isolation, run ykode in a container with only the project mounted.
 
 Reads may run at the same time; writes and commands run one by one. Stopping a command also stops the
 processes it started. One that a finished command left in the background keeps running.

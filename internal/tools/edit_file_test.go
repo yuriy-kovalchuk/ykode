@@ -222,3 +222,14 @@ func TestEditRefusesBothShapesAtOnce(t *testing.T) {
 		t.Errorf("the file changed: %q", current())
 	}
 }
+
+// two places that share a line are still two places, exact or matched loosely
+func TestEditRefusesPlacesThatOverlap(t *testing.T) {
+	for name, old := range map[string]string{"exact": `}\n}\n`, "loose": `}\n\n}`} {
+		tool, current := editToolFixture(t, "x\n}\n}\n}\ny\n")
+		_, err := tool.Run(context.Background(), json.RawMessage(`{"path":"target.txt","edits":[{"old_text":"`+old+`","new_text":"Z"}]}`))
+		if err == nil || current() != "x\n}\n}\n}\ny\n" {
+			t.Errorf("%s: err %v, file %q: an ambiguous edit went through", name, err, current())
+		}
+	}
+}

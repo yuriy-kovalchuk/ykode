@@ -73,7 +73,7 @@ Conversations are saved in `~/.ykode/sessions` for 30 days. When you quit, ykode
 resumes this one. A conversation can only be continued in its own project.
 
 ```sh
-ykode --continue last                               # the newest one in this project
+ykode --continue last                               # the one used last in this project
 ykode sessions search "retry"                       # find text in all of them
 ykode sessions branch SESSION_ID INDEX              # copy the first INDEX messages into a new one
 ykode sessions export [--output FILE] [SESSION_ID]  # write one, or all, as JSON
@@ -101,7 +101,7 @@ drops the oldest tool results if that is not enough. It tells you when it does e
 ```
 
 `/jobs` alone opens a live list with each job's status and output. Jobs are yours: the model is not told
-about them and cannot use `/jobs`. They run in the project with the same reduced environment as the model's commands, and stop when
+about them and cannot use `/jobs`. They run in the project with the same environment as the model's commands, and stop when
 ykode exits. Avoid jobs that change files the model is editing.
 
 ## Scripts

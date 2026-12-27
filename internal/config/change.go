@@ -27,6 +27,11 @@ func Set(root, key, value string) (string, bool, error) {
 	case k.kind == kindList && len(k.options) > 0 && !isUnset(value) && !slices.Contains(k.options, strings.TrimSpace(value)):
 		return path, local, fmt.Errorf("%s cannot go on %s; want any of %s", value, k.key, strings.Join(k.options, ", "))
 	case k.kind == kindList && !isUnset(value):
+		if k.check != nil {
+			if err := k.check(strings.TrimSpace(value)); err != nil {
+				return path, local, fmt.Errorf("%s: %w", k.key, err)
+			}
+		}
 		if err := addToList(top, path, k.key, strings.TrimSpace(value)); err != nil {
 			return path, local, err
 		}

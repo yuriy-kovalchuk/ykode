@@ -310,3 +310,25 @@ func BenchmarkAChattyCommand(b *testing.B) {
 		}
 	}
 }
+
+// a line that ends in CRLF is a line, not a progress frame something drew over
+func TestLinesEndedByCRLFAreKept(t *testing.T) {
+	out := runTool(t, NewExec(t.TempDir()), `{"command":"printf 'HTTP/1.1 200 OK\\r\\nerror: bad\\r\\nold\\rnew\\r\\nplain\\n'"}`)
+	if want := "HTTP/1.1 200 OK\nerror: bad\nnew\nplain\n"; out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
+func TestACommandGetsOnlyTheVariablesPassedOn(t *testing.T) {
+	t.Setenv("YKODE_TEST_PASSED", "yes")
+	t.Setenv("YKODE_TEST_KEPT", "no")
+	const ask = `{"command":"echo \"[$YKODE_TEST_PASSED][$YKODE_TEST_KEPT]\""}`
+	tool := NewExec(t.TempDir())
+	if out := runTool(t, tool, ask); out != "[][]\n" {
+		t.Errorf("with nothing passed on the command saw %q", out)
+	}
+	tool.PassEnv = []string{"YKODE_TEST_PASSED", "PATH", "YKODE_TEST_UNSET"}
+	if out := runTool(t, tool, ask); out != "[yes][]\n" {
+		t.Errorf("the command saw %q, want only the variable passed on", out)
+	}
+}

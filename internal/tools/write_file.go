@@ -66,12 +66,12 @@ func (t *WriteFile) Run(ctx context.Context, args json.RawMessage) (string, erro
 			return "", fmt.Errorf("write_file %q: mkdir %q: %w", in.Path, dir, err)
 		}
 	}
-	before, err := h.root.ReadFile(h.name)
+	before, err := h.read()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", toolError(t.Name(), in.Path, err)
 	}
 	existed := err == nil
-	if err := h.root.WriteFile(h.name, []byte(in.Content), 0o644); err != nil {
+	if err := h.replace([]byte(in.Content)); err != nil {
 		return "", toolError(t.Name(), in.Path, err)
 	}
 	t.last.Change = wholeChange(string(before), in.Content) // a new file is a change from nothing

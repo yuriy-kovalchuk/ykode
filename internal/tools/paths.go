@@ -70,9 +70,21 @@ func (h handle) close() {}
 // shown is the handle's own path as the model should repeat it, project-relative.
 func (h handle) shown() string { return h.name }
 
+// throughRealRoot reads a path under the root's real location, which pwd prints when the root is a symlink
+func (s scope) throughRealRoot(abs string) (string, bool) {
+	real, err := filepath.EvalSymlinks(s.dir)
+	if err != nil || !within(real, abs) {
+		return abs, true
+	}
+	return filepath.Join(s.dir, strings.TrimPrefix(abs, real)), false
+}
+
 // open resolves raw into a name inside the Root; a path outside the project is refused, not asked about.
 func (s scope) open(_ context.Context, raw string) (handle, error) {
 	abs, outside := resolveTarget(raw, s.dir)
+	if outside {
+		abs, outside = s.throughRealRoot(abs)
+	}
 	if outside {
 		return handle{}, fmt.Errorf("%q is outside the project root (%s); file tools stay inside it, "+
 			"and a path the model must reach belongs in the project or in exec_command", abs, s.dir)

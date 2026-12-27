@@ -51,6 +51,11 @@ func (c *Config) normalize(resume bool) error {
 			return fmt.Errorf("tools.disabled: %q is not a tool; want any of %s", name, strings.Join(tools.Names(), ", "))
 		}
 	}
+	for _, name := range c.PassEnv {
+		if err := checkEnvName(name); err != nil {
+			return fmt.Errorf("tools.pass_env: %w", err)
+		}
+	}
 	if c.CtxSize < 0 {
 		return fmt.Errorf("--ctx must be 0 (auto) or a positive token count, got %d", c.CtxSize)
 	}
@@ -83,6 +88,16 @@ func (c *Config) normalize(resume bool) error {
 	}
 	c.SessionDir = filepath.Join(home.Dir(), "sessions")
 	c.SessionFile = filepath.Join(c.SessionDir, c.Session+".jsonl")
+	return nil
+}
+
+// envName is a variable as a shell can name it.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func checkEnvName(name string) error {
+	if !envName.MatchString(name) {
+		return fmt.Errorf("%q is not a variable's name; write the name alone, like GOPATH, and its value is taken from your environment", name)
+	}
 	return nil
 }
 

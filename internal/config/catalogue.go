@@ -44,6 +44,7 @@ type knob struct {
 	options []string // the choices when there are few, or what a list's entries may be; anything fits when nil
 	value   func(Config) string
 	items   func(Config) []string // a list's entries one by one; nil for a knob that is not a list
+	check   func(string) error    // refuses a list entry the loader would refuse; nil takes anything
 	live    bool                  // a running session takes this up at once; the rest wait for its next start
 }
 
@@ -90,6 +91,10 @@ func knobs() []knob {
 			note:  "tools the model is not offered, decided when a session starts",
 			value: func(c Config) string { return strings.Join(c.DisabledTools, ", ") },
 			items: func(c Config) []string { return c.DisabledTools }},
+		{key: "tools.pass_env", label: "Variables for commands", group: GroupTools, kind: kindList, check: checkEnvName,
+			note:  "names of your environment variables that commands and jobs also get, beside PATH, HOME, TERM and LANG",
+			value: func(c Config) string { return strings.Join(c.PassEnv, ", ") },
+			items: func(c Config) []string { return c.PassEnv }},
 		{key: "tools.read_lines", label: "Lines per read", group: GroupTools, unit: "lines", kind: kindCount,
 			note:  "lines read_file returns when the model does not ask for a window",
 			value: func(c Config) string { return fmt.Sprint(c.ReadLines) }},

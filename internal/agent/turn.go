@@ -78,6 +78,7 @@ func (a *Agent) ask(ctx context.Context, prompt string) error {
 			}
 			return fmt.Errorf("chat turn %d: %w", turn, err)
 		}
+		overflowed = false // this one fitted: a later refusal is a new one, and gets its own try
 		cut := finish == finishLength
 		if len(msg.ToolCalls) == 0 && hasTextCall(msg.Content) {
 			if calls := a.textCalls(msg.Content, turn); len(calls) > 0 && !cut {

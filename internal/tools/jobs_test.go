@@ -197,3 +197,17 @@ func TestBackgroundJobRejectsEmptyCommandsAndUnknownIDs(t *testing.T) {
 		t.Fatal("unknown job log was read")
 	}
 }
+
+func TestABackgroundJobGetsTheVariablesPassedOn(t *testing.T) {
+	manager := newTestJobManager(t)
+	manager.PassEnv = []string{"YKODE_TEST_PASSED"}
+	t.Setenv("YKODE_TEST_PASSED", "yes")
+	job, err := manager.Start(`echo "[$YKODE_TEST_PASSED]"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForJob(t, manager, job.ID)
+	if log, err := manager.Log(job.ID); err != nil || !strings.Contains(log, "[yes]") {
+		t.Errorf("log = %q (%v)", log, err)
+	}
+}

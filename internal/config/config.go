@@ -52,6 +52,7 @@ type Config struct {
 	JSON            bool                       // write one structured result for a noninteractive task
 	TUI             bool                       // full-screen session instead of one task on stdout
 	DisabledTools   []string                   // tools the model is not offered, decided when a session starts
+	PassEnv         []string                   // variables commands get beside PATH, HOME, TERM and LANG
 	Continue        string                     // resume a saved conversation: "last" or its id
 	SessionDir      string                     // where conversations are saved
 	ProjectSettings string                     // <root>/.ykode/settings.yaml, when the project ships one
